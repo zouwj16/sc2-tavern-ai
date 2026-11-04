@@ -88,7 +88,7 @@ def configure(template, runtime, request):
     source = request.get('student') or config['student']
     path = checkpoint_path(source, request['root'], request['storage_root'])
     records['student'] = freeze_weights(path, runtime/'models/student.pt',
-                                       None if request.get('student') else config['student_sha256'])
+        None if request.get('student') else config.get('student_sha256'))
     # Every new batch gets a new calibration and baseline. Never carry a
     # certificate, baseline, resume state or scales from unrelated teachers.
     for key in list(config):

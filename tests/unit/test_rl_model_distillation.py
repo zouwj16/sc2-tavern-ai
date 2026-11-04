@@ -86,6 +86,13 @@ def test_student_override_and_new_batches_are_independent(tmp_path):
     assert gpu.read(runtime/'RL_MODELS.json')['models']['student']['source']==request['student']
 
 
+def test_open_recipe_pins_a_student_without_a_pre_registered_hash(tmp_path):
+    runtime,template,request=fixture(tmp_path)
+    template.pop('student_sha256')
+    config=configure(template,runtime,request)
+    assert config['student_sha256']==file_hash(config['student'])
+
+
 def test_specialists_are_optional_without_registered_defaults(tmp_path):
     runtime,template,request=fixture(tmp_path)
     template['teachers']=[t for t in template['teachers'] if not t.get('hero')]
