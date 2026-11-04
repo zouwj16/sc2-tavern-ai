@@ -8,7 +8,8 @@ def test_interval_resume_preserves_checkpoint_deadline_and_old_runtime(tmp_path)
     old = tmp_path/'old'
     config_path = 'configs/training/launch-distillation.json'
     (old/'configs/training').mkdir(parents=True)
-    config = dict(hours=3, evaluation_cycles=128, evaluation_seconds=600, max_cycles=256)
+    config = dict(hours=3, evaluation_cycles=128, evaluation_seconds=600, max_cycles=256, environment='environment.json')
+    (old/'environment.json').write_text(json.dumps({'hero': ''}))
     (old/config_path).write_text(json.dumps(config))
     run = tmp_path/'run'
     run.mkdir()
@@ -30,6 +31,7 @@ def test_interval_resume_preserves_checkpoint_deadline_and_old_runtime(tmp_path)
     from pathlib import Path
     updated = json.loads((Path(report['runtime'])/config_path).read_text())
     assert updated['evaluation_seconds'] == 300
+    assert updated['evaluation_episodes'] == 4032
     assert updated['reset_replay'] is True and report['reset_replay'] is True
     assert 'evaluation_cycles' not in updated
     assert updated['resume_deadline'] == report['deadline'] == 123456789
