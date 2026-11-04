@@ -13,17 +13,20 @@ import secrets
 
 from sc2shop.native.heroes import SUPPORTED_NAMES as SUPPORTED_HEROES, supported_names
 
-# Size the default against the FULL supported roster, never the task's scope.
-# A specialist receives the same total budget as an all-hero task.
-DEFAULT_BUDGET = 64 * len(SUPPORTED_HEROES)
+GAMES_PER_HERO = 64
+DEFAULT_BUDGET = GAMES_PER_HERO * len(SUPPORTED_HEROES)
 PROTOCOL = 'fresh-random-total-budget-v2'
 
 
 def budget(config):
-    count = config.get('eval_full_episodes', config.get('eval_episodes', DEFAULT_BUDGET))
+    count = config.get('eval_full_episodes', config.get('eval_episodes', default_budget(config)))
     if type(count) is not int or count < 1:
         raise ValueError('Evaluation total episode budget must be a positive integer')
     return count
+
+
+def default_budget(profile):
+    return GAMES_PER_HERO * len(supported_names(profile))
 
 
 def digest(value):

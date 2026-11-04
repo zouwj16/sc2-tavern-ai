@@ -95,9 +95,12 @@ def main(argv=None):
         return run_resumed(b.root, b.run, read(b.report))
     a = parser().parse_args(argv)
     from sc2shop.launching.jobs import read
-    defaults = read(ROOT/'configs/launch/defaults.json')
+    from sc2shop.launching.settings import load_defaults
+    defaults = load_defaults(ROOT, a.root)
     try:
-        if a.remote or (os.name == 'nt' and not a.local): return remote(a, defaults)
+        if a.remote or (os.name == 'nt' and not a.local):
+            if not defaults.get('remote'): raise ValueError('Configure remote in .sc2-local.json, or use --local on the CUDA host')
+            return remote(a, defaults)
         root = Path(a.root or defaults['root']); run = run_path(root, a.run, defaults)
         control = [sys.executable, str(ROOT/'scripts/training/training_control.py'), '--run', str(run)]
         if a.command == 'resume' and a.after_completion:

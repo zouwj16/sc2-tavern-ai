@@ -30,7 +30,7 @@ def fixture(root):
     template.update(student=model(root/'models/student.pt'),student_sha256=file_hash(root/'models/student.pt'),
                     environment='env.json',calibrated_router='stale-router.json',
                     calibrated_router_sha256='stale',teacher_baseline='stale-baseline.json',
-                    continuation='old-full-checkpoint.pt',resume_stage=True)
+                    continuation='old-full-checkpoint.pt',resume_stage=True,fixed_router={'teacher_sha256':['old']})
     # Registered defaults: the four race teachers plus one optional specialist.
     template['teachers']=template['teachers']+[dict(name='swann',hero=SPECIALISTS['swann'])]
     for entry in template['teachers']:
@@ -64,7 +64,7 @@ def test_supplied_runs_take_best_freeze_weights_and_prepare_sealed_job(tmp_path)
         state=torch.load(record['checkpoint'],weights_only=False)
         assert set(state)=={'model','architecture'} # no PPO worlds or optimizer copies
         assert record['sha256']==file_hash(record['checkpoint'])
-    assert not any(k.startswith(('calibrated_router','teacher_baseline','continuation','resume_')) for k in config)
+    assert not any(k.startswith(('fixed_router','calibrated_router','teacher_baseline','continuation','resume_')) for k in config)
     assert config['router_scales']==[1.]*4 and config['router_target']==[.3,.3,.3,.1]
     from sc2shop.native.heroes import SUPPORTED_NAMES as NAMES
     assert config['evaluation_episodes']==len(NAMES)*64
@@ -89,6 +89,16 @@ def test_student_override_and_new_batches_are_independent(tmp_path):
 def test_specialists_are_optional_without_registered_defaults(tmp_path):
     runtime,template,request=fixture(tmp_path)
     template['teachers']=[t for t in template['teachers'] if not t.get('hero')]
+    config=configure(template,runtime,request)
+    assert [teacher['name'] for teacher in config['teachers']]==list(BASE)
+
+
+def test_required_private_specialists_cannot_silently_disappear(tmp_path):
+    runtime,template,request=fixture(tmp_path)
+    template['required_specialists']=True
+    with pytest.raises(ValueError,match='Missing registered specialist'):
+        configure(template,runtime,request)
+    request['base_only']=True
     config=configure(template,runtime,request)
     assert [teacher['name'] for teacher in config['teachers']]==list(BASE)
 

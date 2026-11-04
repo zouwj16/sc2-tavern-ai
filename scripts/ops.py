@@ -15,6 +15,8 @@ COMMANDS = {
     ('control', 'schedule'): ROOT / 'scripts/training/hot_parameter_schedules.py',
     ('control', 'sampling'): ROOT / 'scripts/training/distillation_sampling_control.py',
     ('dashboard', 'serve'): 'sc2shop.rl.dashboard',
+    ('dashboard', 'deploy'): ROOT / 'scripts/monitoring/dashboard_service.py',
+    ('dashboard', 'tunnel'): ROOT / 'scripts/monitoring/dashboard_service.py',
     ('release', 'entity'): ROOT / 'scripts/release/entity_map.py',
 }
 
@@ -30,6 +32,8 @@ def main():
         valid = ', '.join(f'{g} {x}' for g, x in COMMANDS if g == a.group)
         raise SystemExit(f'unknown {a.group} action; choose: {valid}')
     forwarded = a.args[1:] if a.args[:1] == ['--'] else a.args
+    if a.group == 'dashboard' and a.action in ('deploy', 'tunnel'):
+        forwarded = [a.action, *forwarded]
     target = ['-m', script] if isinstance(script, str) else [str(script)]
     raise SystemExit(subprocess.call([sys.executable, *target, *forwarded], cwd=ROOT))
 

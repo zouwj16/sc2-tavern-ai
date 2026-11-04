@@ -67,6 +67,10 @@ python scripts/start.py distill --local --distill-config configs/training/distil
 作业只运行**已提交**的代码：启动器把提交状态复制到运行目录后再执行。详见
 [训练指南](docs/TRAINING.md)。
 
+私有服务器的一键启动、自动五专项合版、续训和带本地素材的看板使用同一份
+忽略入库的 `.sc2-local.json`，见[本地部署](docs/LOCAL_DEPLOYMENT.md)。评估统一
+每位英雄64局；服务器地址、专项权重和游戏贴图不需要进入开源仓库。
+
 ## 英雄
 
 英雄词表固定为 64 个 ID（`sc2shop.native.heroes.NAMES`），其中 63 名启用

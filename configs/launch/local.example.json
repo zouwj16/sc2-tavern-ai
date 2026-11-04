@@ -1,0 +1,21 @@
+{
+  "root": "/srv/tavern",
+  "storage_root": "runs",
+  "remote": {"host": "user@gpu-host", "port": 22, "python": "/srv/tavern/.venv/bin/python"},
+  "jax_deps": "/srv/tavern/envs/gpu-jax",
+  "asset_root": "/srv/tavern/.local/assets",
+  "distillation": {
+    "required_specialists": true,
+    "teachers": [
+      {"name": "T", "hero": "", "checkpoint": "models/teachers/T.pt"},
+      {"name": "P", "hero": "", "checkpoint": "models/teachers/P.pt"},
+      {"name": "Z", "hero": "", "checkpoint": "models/teachers/Z.pt"},
+      {"name": "N", "hero": "", "checkpoint": "models/teachers/N.pt"},
+      {"name": "swann", "hero": "斯旺", "checkpoint": ".local/models/specialists/swann.pt"},
+      {"name": "evolution", "hero": "进化腔", "checkpoint": ".local/models/specialists/evolution.pt"},
+      {"name": "mengsk", "hero": "蒙斯克", "checkpoint": ".local/models/specialists/mengsk.pt"},
+      {"name": "tychus", "hero": "泰凯斯", "checkpoint": ".local/models/specialists/tychus.pt"},
+      {"name": "archon", "hero": "执政官", "checkpoint": ".local/models/specialists/archon.pt"}
+    ]
+  }
+}

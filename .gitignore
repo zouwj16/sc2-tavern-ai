@@ -35,3 +35,6 @@ sc2shop/rules/
 
 .env
 .env.*
+# Machine-local servers, model registry and game assets are never published.
+/.sc2-local.json
+/.local/

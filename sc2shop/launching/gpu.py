@@ -41,10 +41,11 @@ def jax_environment(root, runtime, config=None, base=None):
     ``SC2_JAX_DEPS`` (default ``<root>/envs/gpu-jax``) may hold a separately installed JAX/cuDNN tree.
     """
     root = Path(root); config = config or {}
-    deps = Path(os.environ.get('SC2_JAX_DEPS') or root/'envs/gpu-jax')
+    from .settings import apply_environment
+    environment = apply_environment(root, base)
+    deps = Path(config.get('jax_deps') or environment.get('SC2_JAX_DEPS') or root/'envs/gpu-jax')
     from .compilation_cache import repair_metadata
     repair_metadata(root/'cache/jax-compilation')
-    environment = dict(os.environ if base is None else base)
     environment.update(PYTHONPATH=str(runtime)+(':'+str(deps) if deps.is_dir() else ''),
         JAX_COMPILATION_CACHE_DIR=str(root/'cache/jax-compilation'),
         JAX_COMPILATION_CACHE_MAX_SIZE=str(4*1024**3),
@@ -95,6 +96,9 @@ def prepare_train(runtime, request, plan):
         profile['config']['reference_kl_decay_seconds']=0.
         profile['gpu']['value_warmup']=True
     environment = training_profile(profile)
+    from sc2shop.rl.evaluation_sampling import default_budget
+    episodes = default_budget(environment)
+    environment.update(eval_episodes=episodes, eval_full_episodes=episodes)
     if stage:
         environment.update(entropy=.01, entropy_final=.01)
     from sc2shop.gpu.hero_scope import prepare_hero_slots, validate_model_scope
@@ -119,6 +123,8 @@ def prepare_train(runtime, request, plan):
         hours=request['hours'], learner_gpu=plan['gpus'][0]['uuid'], learner_cpus=plan['learner_cpus'],
         environment=environment, origin=origin, width=checkpoint['architecture']['width'],
         architecture=checkpoint['architecture'])
+    if request.get('jax_deps'): config['jax_deps'] = request['jax_deps']
+    config['evaluation_episodes'] = episodes
     if stage:
         config.update(stage_continuation=True, initial_steps=checkpoint['steps'], initial_update=checkpoint['update'],
                       source_training_seconds=checkpoint['training_seconds'])
@@ -134,6 +140,8 @@ def prepare_distill(runtime, request, plan):
     from sc2shop.distillation.environment import load_environment
     runtime = Path(runtime)
     config = read(runtime/request['distill_config'])
+    from .settings import merge
+    config = merge(config, request.get('distillation', {}))
     if request.get('rl_models'):
         from .rl_models import configure
         config = configure(config, runtime, request)
@@ -141,6 +149,10 @@ def prepare_distill(runtime, request, plan):
         config['teachers']=[t for t in config['teachers'] if not t.get('hero')]
         config['display_detail']='自然 FIFO · 四族老师'
         config['teacher_display_detail']='蒸馏老师基线 · 四族老师'
+    if config.get('required_specialists') and not request.get('base_only'):
+        from .rl_models import SPECIALISTS
+        missing = set(SPECIALISTS.values())-{t.get('hero') for t in config['teachers']}
+        if missing: raise ValueError('Missing registered specialists: '+', '.join(sorted(missing)))
     if config.get('evaluation_gpu') is not None:
         raise ValueError('External evaluation GPUs are retired; use the resident learner GPU')
     if config.get('backend') != 'cuda-jax-distillation':
@@ -169,9 +181,12 @@ def prepare_distill(runtime, request, plan):
         if resumed['teachers']!=config['teachers']:raise ValueError('Continuation teachers differ')
     config.update(root=request['root'], storage_root=request['storage_root'], run_name=request['name'],
                   hours=request['hours'], learner_gpu=plan['gpus'][0]['uuid'], learner_cpus=plan['learner_cpus'])
+    if request.get('jax_deps'): config['jax_deps'] = request['jax_deps']
     if 'teacher_run_name' not in config:
         config['teacher_run_name'] = request['name'].replace('-distill-', '-eval-', 1)
     environment = load_environment(runtime, config['environment'])
+    from sc2shop.rl.evaluation_sampling import default_budget
+    config['evaluation_episodes'] = default_budget(environment)
     environment_path = runtime/'configs/training/launch-environment.json'; write(environment_path, environment)
     config['environment'] = environment_path.relative_to(runtime).as_posix()
     path = runtime/'configs/training/launch-distillation.json'; write(path, config)

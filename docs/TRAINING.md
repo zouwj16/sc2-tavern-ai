@@ -44,6 +44,11 @@ hash and architecture; JAX compilations are cached under `<root>/cache`.
 
 ## Data root and run names
 
+For a private training server, put connection details, the JAX directory, model
+registry and installed game art in the ignored `.sc2-local.json` in both the
+checkout and the data root. See [local deployment](LOCAL_DEPLOYMENT.md). All
+entry points share this configuration; keep public defaults machine independent.
+
 `--root` (default `.` from `configs/launch/defaults.json`) is where jobs write:
 
 ```text
@@ -75,9 +80,9 @@ part of the job. This is why the launcher needs a Git checkout.
 python scripts/start.py train --local --initialization models/student.pt \
     --profile configs/training/ppo_smoke.json --hours 0.1
 
-# Fine-tune the released student on all 63 heroes
-python scripts/start.py train --local --initialization models/student.pt \
-    --profile configs/training/student_finetune.json --hours 4
+# Fine-tune a newly distilled student with its saved race correction coefficients
+python scripts/start.py train --local --initialization runs/new-distill/best.pt \
+    --profile configs/training/student_finetune.json --balanced-reward --hours 4
 
 # Continue training a teacher
 python scripts/start.py train --local --initialization models/teachers/Z.pt --lane Z --hours 4
@@ -119,6 +124,10 @@ python scripts/continue.py extend --run student-finetune-20261104 --hours 2
 ```
 
 `resume` restores model, optimizer, RNG and game worlds from `latest.pt`.
+Fault recovery uses the saved remaining training duration to recalculate the
+deadline, preserves annealing progress, and permits at most three attempts.
+Use `--current-code` to create a new frozen runtime for a protocol-compatible
+fix; this also applies the current 64-games-per-hero evaluation budget.
 
 ### Live controls
 
@@ -153,6 +162,11 @@ Distillation needs about 64 GB of free RAM for its decision history. Set
 `"wait_for_dashboard": true` in the config if you want the job to wait until the
 dashboard shows its baseline before training.
 
+Private deployments can register the five specialist teachers in the local
+configuration with `required_specialists: true`; they are then automatically
+included even when only the four new RL teachers are supplied. `--base-only`
+explicitly omits them. An incomplete required registry refuses the launch.
+
 ### Router calibration
 
 The router scales each teacher's value estimate so that, over all supported
@@ -168,6 +182,11 @@ The scales are written to `router.json` in the output directory; copy them into
 `router_scales` of the distillation config.
 
 ## Evaluation
+
+Every maintained PPO and distillation profile evaluates 64 games per hero in
+scope, including initial and closing evaluations: 4,032 for the current full
+roster, 64 for one specialist. The periodic interval remains 300 seconds.
+Explicit smaller diagnostic budgets are not full production evaluations.
 
 ```bash
 # Full paired evaluation (4,032 games: 63 heroes × 64), any number of checkpoints

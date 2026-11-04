@@ -144,6 +144,7 @@ def upload(remote, root, identifier, extras):
 
 def run_remote(options, defaults):
     remote = defaults['remote']; root = options.get('root') or remote.get('root') or defaults['root']
+    options = dict(options, root=root)
     identifier = options.get('launch_id') or uuid.uuid4().hex
     if options['kind'] == 'status':
         code = 'from pathlib import Path;print((Path('+repr(root)+')/"launches"/'+repr(identifier)+'/"status.json").read_text())'
@@ -171,7 +172,8 @@ def main(argv=None):
     if argv and argv[0] in ('_worker', '_run'): return internal(argv)
     a = parser().parse_args(argv); options = vars(a)
     from sc2shop.launching.jobs import make_request, submit, read
-    defaults = read(ROOT/'configs/launch/defaults.json')
+    from sc2shop.launching.settings import load_defaults
+    defaults = load_defaults(ROOT, getattr(a, 'root', None))
     try:
         if options.get('student') and not options.get('rl_models'):
             raise ValueError('--student requires --rl-models')

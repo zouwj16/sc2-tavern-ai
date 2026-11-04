@@ -168,6 +168,16 @@ def prepare(root, run, plan, hours=None, current_code=False, source=None, migrat
         retired = runtime/'sc2shop/gpu/rl_evaluation.py'
         if not distillation and retired.exists():retired.unlink()
     config = read(runtime/launch_config)
+    if current_code:
+        from sc2shop.rl.evaluation_sampling import default_budget
+        if distillation:
+            from sc2shop.distillation.environment import load_environment
+            evaluation_profile = load_environment(runtime, config['environment'])
+        else:
+            evaluation_profile = config['environment']
+        config['evaluation_episodes'] = default_budget(evaluation_profile)
+        if not distillation:
+            config['environment'].update(eval_episodes=config['evaluation_episodes'], eval_full_episodes=config['evaluation_episodes'])
     if fault_capture is not None:config['fault_capture']=fault_capture
     if remaining is not None:
         if not (runtime/'sc2shop/gpu/training_budget.py').exists():

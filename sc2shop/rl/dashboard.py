@@ -12,7 +12,7 @@ import subprocess
 import sys
 import threading
 import time
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlparse, unquote
 from ..env import ACTION_RULES
 from .dashboard_history import HistoryStore, continuation_status, progress_origin, relative_progress
 from .dashboard_transport import ChartTransport
@@ -241,10 +241,17 @@ def make_server(root, port=8767, extra_roots=(), data=None, transport=None, scan
                 elif parsed.path == '/dashboard.js':
                     body = Path(__file__).with_name('dashboard_compare.js').read_bytes(); mime = 'text/javascript; charset=utf-8'
                 elif parsed.path == '/unit-assets.js':
-                    body = Path(__file__).with_name('dashboard_unit_assets.js').read_bytes(); mime = 'text/javascript; charset=utf-8'
-                elif parsed.path.startswith('/assets/') or parsed.path in ('/api/hero-portraits', '/hero-portraits.jpg'):
-                    # Unit icons and hero portraits are game art and are not distributed.
-                    self.send_error(404); return
+                    body = (Path(__file__).parents[1]/'web/unit_assets.js').read_bytes(); mime = 'text/javascript; charset=utf-8'
+                elif parsed.path.startswith('/assets/'):
+                    from .display_assets import file, units
+                    name = unquote(parsed.path[len('/assets/'):])
+                    if name not in {v.get('file') for v in units().values()}:
+                        self.send_error(404); return
+                    body = file(name).read_bytes(); mime = 'image/png'
+                elif parsed.path in ('/api/hero-portraits', '/hero-portraits.jpg'):
+                    from .display_assets import file
+                    name = 'hero-portraits.json' if parsed.path.startswith('/api/') else 'hero-portraits.jpg'
+                    body = file(name).read_bytes(); mime = 'application/json' if name.endswith('.json') else 'image/jpeg'
                 elif parsed.path == '/api/runs':
                     separate=parse_qs(parsed.query).get('stages',['0'])[0]=='1'
                     body = json.dumps(data.history.runs(separate_stages=separate)).encode(); mime = 'application/json'
@@ -278,6 +285,8 @@ def make_server(root, port=8767, extra_roots=(), data=None, transport=None, scan
                 self.send_header('Cache-Control','public, max-age=86400' if parsed.path=='/hero-portraits.jpg' else 'no-store'); self.send_header('Content-Length',str(len(body))); self.end_headers(); self.wfile.write(body)
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                 pass  # The browser can leave while a refresh is being written.
+            except FileNotFoundError:
+                self.send_error(404)
             except (ValueError, OSError):
                 self.send_error(400, 'Unable to read training history')
     server=ThreadingHTTPServer(('127.0.0.1',port), Handler)
@@ -294,6 +303,9 @@ def main():
     parser.add_argument('--standby-port',type=int)
     parser.add_argument('--activate-file',type=Path)
     args = parser.parse_args()
+    from sc2shop.launching.settings import apply_environment
+    for root in args.scan:
+        os.environ.update(apply_environment(root))
     if (args.standby_port is None)!=(args.activate_file is None):parser.error('Supply both standby port and activation file')
     if not (args.runs or args.extra_runs or args.scan):args.runs='runs'
     server = make_server(args.runs,args.standby_port if args.standby_port is not None else args.port,args.extra_runs,scan=args.scan)

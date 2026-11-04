@@ -19,7 +19,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from sc2shop.rl.evaluation_sampling import DEFAULT_BUDGET
+from sc2shop.rl.evaluation_sampling import default_budget
 
 
 def run_profile(run):
@@ -38,7 +38,7 @@ def main():
                    help='repository-relative environment config, used when --run is omitted')
     p.add_argument('--checkpoint', action='append',
                    help='checkpoint path, or a file name inside --run (default best.pt; repeatable)')
-    p.add_argument('--episodes', type=int, default=DEFAULT_BUDGET)
+    p.add_argument('--episodes', type=int, help='default: 64 games for each evaluated hero')
     p.add_argument('--seed', type=int, default=1)
     p.add_argument('--gpu', type=int, help='idle GPU index; default selects one')
     p.add_argument('--output', type=Path)
@@ -57,6 +57,7 @@ def main():
         from sc2shop.distillation.environment import load_formal_environment
         profile = load_formal_environment(ROOT, a.environment)
     from sc2shop.launching.resources import inspect_host, choose, reserve
+    if a.episodes is None: a.episodes = default_budget(profile)
     plan = choose(inspect_host(lock_root=a.root), 'train', None if a.gpu is None else [a.gpu])
     with reserve(a.root, plan):
         os.environ['CUDA_VISIBLE_DEVICES'] = plan['gpus'][0]['uuid']

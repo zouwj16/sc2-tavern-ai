@@ -78,6 +78,7 @@ def make_request(options, defaults):
         minimum_gpu_memory_mb=defaults['minimum_gpu_memory_mb'],
         minimum_available_ram_gb=defaults['minimum_available_ram_gb'][kind],
         minimum_free_disk_gb=defaults['minimum_free_disk_gb'])
+    if defaults.get('jax_deps'): request['jax_deps'] = defaults['jax_deps']
     storage = Path(options.get('storage_root') or defaults['storage_root'])
     name = options.get('name') or 'race-%s-%s-%s-%d' % (lane.lower(), 'finetune' if kind == 'train' else 'distill',
                                                        date, int(identifier[:8], 16)+1)
@@ -93,6 +94,7 @@ def make_request(options, defaults):
     else:
         hours = read(ROOT/options['distill_config']).get('hours', defaults['hours']) if hours is None else hours
         request.update(distill_config=options['distill_config'],base_only=options.get('base_only',False))
+        if defaults.get('distillation'): request['distillation'] = defaults['distillation']
         if options.get('rl_models'):
             from .rl_models import parse_models
             request['rl_models'] = parse_models(options['rl_models'])

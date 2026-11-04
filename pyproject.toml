@@ -29,7 +29,8 @@ include = ["sc2shop*"]
 namespaces = false
 
 [tool.setuptools.package-data]
-"sc2shop.rl" = ["dashboard.html", "dashboard_compare.js", "dashboard_unit_assets.js"]
+"sc2shop.rl" = ["dashboard.html", "dashboard_compare.js"]
+"sc2shop.web" = ["*.js"]
 "sc2shop.native" = ["data/*.json", "data/*.sha256", "data/NOTICE.md"]
 "sc2shop.gpu" = ["*.cu", "*.cuh"]
 

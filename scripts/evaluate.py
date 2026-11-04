@@ -33,16 +33,21 @@ def main(argv=None):
     if os.name == 'nt' and not local:
         from start import upload, remote_command
         from sc2shop.launching.jobs import read
-        defaults = read(ROOT/'configs/launch/defaults.json'); host = defaults.get('remote')
+        from sc2shop.launching.settings import load_defaults
+        data_root = rest[rest.index('--root')+1] if '--root' in rest else None
+        defaults = load_defaults(ROOT, data_root); host = defaults.get('remote')
         if not host:
             print('No remote host in configs/launch/defaults.json; run on a Linux CUDA host.', file=sys.stderr); return 2
-        staged = upload(host, host.get('root') or defaults['root'], uuid.uuid4().hex, ())
+        data_root = data_root or host.get('root') or defaults['root']
+        if '--root' not in rest: rest += ['--root', data_root]
+        staged = upload(host, data_root, uuid.uuid4().hex, ())
         return subprocess.call(remote_command(host, [host['python'], staged+'/scripts/evaluate.py', command, '--local', *rest]))
     if not os.environ.get('SC2_EVALUATE_JAX_ENVIRONMENT'):
         # cuDNN preload and library paths only take effect at process start.
         from sc2shop.launching.gpu import jax_environment
         from sc2shop.launching.jobs import read
-        root = rest[rest.index('--root')+1] if '--root' in rest else read(ROOT/'configs/launch/defaults.json')['root']
+        from sc2shop.launching.settings import load_defaults
+        root = rest[rest.index('--root')+1] if '--root' in rest else load_defaults(ROOT)['root']
         environment = dict(jax_environment(root, ROOT), SC2_EVALUATE_JAX_ENVIRONMENT='1')
         os.execve(sys.executable, [sys.executable, str(Path(__file__).resolve()), command, '--local', *rest], environment)
     import importlib

@@ -140,8 +140,8 @@ def unit_display_names():
 
 @lru_cache(maxsize=1)
 def unit_display_assets():
-    # Unit names/icons come from game data that is not distributed; rankings fall back to unit IDs.
-    return {}
+    from .display_assets import units
+    return units()
 
 
 def lineage_rankings(evaluations, lineage, heroes, *, metric='power'):

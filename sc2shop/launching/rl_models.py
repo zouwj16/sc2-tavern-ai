@@ -75,8 +75,10 @@ def configure(template, runtime, request):
         default = defaults.get(hero)
         source = sources.get(role)
         if source is None:
-            # Specialist teachers are optional: include one only when supplied or configured.
-            if default is None: continue
+            if default is None:
+                if config.get('required_specialists'):
+                    raise ValueError('Missing registered specialist: '+role)
+                continue
             source = default['checkpoint']
         path = checkpoint_path(source, request['root'], request['storage_root'])
         record = freeze_weights(path, runtime/'models'/f'{role}.pt',
@@ -90,7 +92,7 @@ def configure(template, runtime, request):
     # Every new batch gets a new calibration and baseline. Never carry a
     # certificate, baseline, resume state or scales from unrelated teachers.
     for key in list(config):
-        if key.startswith(('calibrated_router', 'teacher_baseline', 'continuation', 'resume_')):
+        if key.startswith(('fixed_router', 'calibrated_router', 'teacher_baseline', 'continuation', 'resume_')):
             del config[key]
     specialists = len(teachers)-len(BASE)
     detail = f'{specialists} 专项 + 本批校准四族' if specialists else '四族老师'
