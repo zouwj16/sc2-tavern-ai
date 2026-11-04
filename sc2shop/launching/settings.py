@@ -35,6 +35,8 @@ def load_defaults(repository, data_root=None):
 def apply_environment(data_root, environment=None):
     environment = dict(os.environ if environment is None else environment)
     local = local_settings(data_root)
+    if environment.get('SC2_LOCAL_CONFIG'):
+        local = merge(local, json.loads(Path(environment['SC2_LOCAL_CONFIG']).read_text('utf8')))
     for key, variable in (('jax_deps', 'SC2_JAX_DEPS'), ('asset_root', 'SC2_ASSET_ROOT'), ('rule_data', 'SC2SHOP_DATA_ROOT')):
         if local.get(key):
             environment.setdefault(variable, str(local[key]))

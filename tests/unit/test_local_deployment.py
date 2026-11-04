@@ -24,6 +24,9 @@ def test_local_defaults_are_separate_and_runtime_environment_is_explicit(tmp_pat
         env = gpu.jax_environment(data, repo, base={})
     assert env['SC2_JAX_DEPS'] == str(data/'deps')
     assert env['SC2_ASSET_ROOT'] == str(data/'art')
+    selected = tmp_path/'selected.json'
+    selected.write_text(json.dumps(dict(asset_root=str(data/'other-art'))))
+    assert settings.apply_environment(data, {'SC2_LOCAL_CONFIG':str(selected)})['SC2_ASSET_ROOT'] == str(data/'other-art')
 
 
 def test_all_maintained_ppo_profiles_have_64_games_for_each_hero():
