@@ -1,0 +1,194 @@
+// AI-only selection state. Native skills and native reward callbacks execute
+// the game rules; these helpers only expose finite policy choices.
+int[17] n5_hero6Menu;
+int[17] n5_hero6MenuRound;
+int[10] n5_hero6Entries;
+
+bool N5Hero6ThorCandidate (int player,int slot,int actual) {
+    return actual>0 && actual<=gv_卡牌模板数量 && N4ModelTemplate(actual)!=128
+        && gv_所有卡牌模板[actual].lv_star==gv_cards_of_players[player][slot].lv_star
+        && gv_所有卡牌模板[actual].lv_race==gv_cards_of_players[player][slot].lv_race
+        && gv_所有卡牌模板[actual].lv_Identify!=ge_卡牌识别符_无法进入卡池
+        && gv_所有卡牌模板[actual].lv_Identify!=ge_卡牌识别符_建筑卡
+        && gv_已设计的卡牌模板的辅助信息[actual].lv_卡牌所属拓展包==gv_拓展包_核心
+        && gv_所有卡牌模板[actual].lv_specialString!=gv_cards_of_players[player][slot].lv_specialString;
+}
+bool N5Hero6Target (int player,int hero,int slot) {
+    int i=1;
+    if(slot<1 || slot>7 || gv_cards_of_players[player][slot].lv_index==0) { return false; }
+    if(hero==57 || hero==59) { return true; }
+    if(hero==53 && gv_cards_of_players[player][slot].lv_star>=1 && gv_cards_of_players[player][slot].lv_star<=5) {
+        while(i<=gv_卡牌模板数量) { if(N5Hero6ThorCandidate(player,slot,i)) { return true; }i+=1; }
+    }
+    if(hero==61) {
+        while(i<=7) {
+            if(i!=slot && gv_cards_of_players[player][i].lv_index!=0 && gf_卡牌某个单位的数量(gv_cards_of_players[player][i],"Supplicant")>=4) { return true; }
+            i+=1;
+        }
+    }
+    return false;
+}
+bool N5Hero6UpgradeEligible (int player,int upgrade) {
+    int s=1;
+    while(s<=7) {
+        if(gv_cards_of_players[player][s].lv_index!=0 && gv_cards_of_players[player][s].lv_effects<gv_卡牌的升级数量的当前上限[player]
+            && !gf_是否属于无法叠加升级(player,s,upgrade)) { return true; }
+        s+=1;
+    }
+    return false;
+}
+bool N5Hero6AdunAvailable (int player,int slot) {
+    int offer=gv_亚顿之矛兑换内容索引[player][slot];
+    if(gv_亚顿之矛已设计兑换内容[offer].lv_费用>gv_亚顿之矛太阳能碎片数量[player]) { return false; }
+    if(gv_亚顿之矛已设计兑换内容[offer].lv_类型==ge_亚顿之矛兑换内容类型_获得卡牌) { return true; }
+    return N5Hero6UpgradeEligible(player,gv_亚顿之矛已设计兑换内容[offer].lv_值);
+}
+bool N5Hero6Available (int player,int hero) {
+    int s=1;
+    bool any=false;
+    if(hero==50) { return n5_ghostChangedRound[player]!=gv_回合数; }
+    if(hero==60) {
+        if(gv_玩家的瓦斯数[player]>=1) { return true; }
+        while(s<=4) { if(N5Hero6AdunAvailable(player,s)) { return true; }s+=1; }
+        return false;
+    }
+    if(hero==54) {
+        if(gv_Player_Hero_Var_Int[player][1][ge_角色状态变量火蝠整数_火蝠技能使用计数]>=6) { return false; }
+        while(s<=7) { any=any || gv_cards_of_players[player][s].lv_index!=0;s+=1; }return any;
+    }
+    if(hero==61) { while(s<=7) { if(N5Hero6Target(player,hero,s)) { return true; }s+=1; }return false; }
+    if(hero==52 || hero==58 || hero==62 || hero==63 || gv_角色技能已禁用[player][1]) { return false; }
+    if(hero==56) { return true; }
+    if(hero==51) {
+        if(gv_科学球可用技能次数[player][1]<=0) { return false; }
+        while(s<=7) { if(gv_cards_of_players[player][s].lv_index==0) { return true; }s+=1; }return false;
+    }
+    if(hero==55) {
+        if(gv_医疗机记录数量_存储卡牌[player]>=500) { return false; }
+        while(s<8) { if(gv_card_templates_of_players_in_shop[player][s]!=0) { return true; }s+=1; }return false;
+    }
+    if(hero==59 && gv_破坏者技能次数[player][1]<=0) { return false; }
+    while(s<=7) { if(N5Hero6Target(player,hero,s)) { return true; }s+=1; }
+    if(hero==57) { s=1;while(s<=14) { if(gv_card_templates_of_players_in_shop[player][s]!=0) { return true; }s+=1; } }
+    return false;
+}
+bool N5Hero6HasMenu (int player) {
+    int choice=N4CurrentChoice(player);
+    trigger callback;
+    if(n5_hero6MenuRound[player]!=gv_回合数) { n5_hero6Menu[player]=0; }
+    if(n5_hero6Menu[player]>0) { return true; }
+    if(choice<=0) { return false; }
+    callback=gv_所有选择对话框[player][choice].lv_执行选择触发器;
+    return callback==gt_雷神技能触发器 || callback==gt_医疗运输机_储存卡牌移除装载卡牌
+        || callback==gt_亚顿之矛尝试触发兑换内容;
+}
+void N5Hero6Option (int row,int kind,int value,int target,bool allowed,int entry) {
+    n5_menuRaw[row][0]=kind;n5_menuRaw[row][1]=value;n5_menuRaw[row][2]=target;
+    n5_menuRaw[row][4]=BoolToInt(allowed);n5_hero6Entries[row]=entry;
+    if(kind==1 || kind==2) { n5_templates[21+row]=value; }
+}
+bool N5Hero6ReadMenu (int player) {
+    int row=0;int i;int s;int actual;int value;int kind;int offer;int purpose=n5_hero6Menu[player];
+    trigger callback;
+    bool any=false;
+    if(!N4ReadChoice(player)) { return false; }
+    n4_choiceKind=0;
+    if(purpose>0) { n4_choice=31; }
+    else {
+        callback=gv_所有选择对话框[player][n4_choice].lv_执行选择触发器;
+        if(callback==gt_雷神技能触发器) { purpose=20; }
+        else if(callback==gt_医疗运输机_储存卡牌移除装载卡牌) { purpose=25; }
+        else if(callback==gt_亚顿之矛尝试触发兑换内容) { purpose=26; }
+    }
+    i=0;while(i<8) { n5_choiceRaw[i]=0;i+=1; }
+    while(row<10) {
+        i=0;while(i<8) { n5_menuRaw[row][i]=0;i+=1; }
+        n5_templates[21+row]=0;n5_menuUnits[row*2]=0;n5_menuUnits[row*2+1]=0;n5_hero6Entries[row]=0;row+=1;
+    }
+    row=0;
+    if(purpose==21) {
+        s=1;while(s<=7) { any=any || N5Hero6Target(player,57,s);s+=1; }
+        if(any) { N5Hero6Option(row,0,1,0,true,1);row+=1; }
+        s=1;any=false;while(s<=8) { any=any || gv_card_templates_of_players_in_shop[player][s]!=0;s+=1; }
+        if(any) { N5Hero6Option(row,0,2,0,true,2);row+=1; }
+        s=9;any=false;while(s<=14) { any=any || gv_card_templates_of_players_in_shop[player][s]!=0;s+=1; }
+        if(any) { N5Hero6Option(row,0,3,0,true,3);row+=1; }
+    } else if(purpose==22 || purpose==23 || purpose==24) {
+        s=1;if(purpose==23) { s=9; }
+        while(s<=14) {
+            if((purpose==22 && s>8) || (purpose==24 && s>=8)) { break; }
+            actual=gv_card_templates_of_players_in_shop[player][s];
+            if(actual!=0) { value=N4ModelTemplate(actual);if(value<=0) { return false; }N5Hero6Option(row,2,value,s,true,s);row+=1; }
+            s+=1;
+        }
+    } else if(purpose==20 || purpose==25) {
+        s=1;while(s<=gv_所有选择对话框[player][n4_choice].lv_选项数量) {
+            if(row>=10) { n4_adapterError="hero menu exceeds ten choices";return false; }
+            actual=gv_所有选择对话框[player][n4_choice].lv_所有选项[s].lv_值;
+            value=N4ModelTemplate(actual);if(value<=0) { n4_adapterError="hero menu template";return false; }
+            N5Hero6Option(row,2,value,0,true,s);
+            if(purpose==25) { n5_menuRaw[row][0]=1;n5_menuRaw[row][2]=1; }
+            row+=1;s+=1;
+        }
+        if(purpose==25) { N5Hero6Option(row,0,0,0,true,0);row+=1;n5_choiceRaw[5]=4; }
+        else { n5_choiceRaw[1]=N4InstanceSlot(player,gv_所有选择对话框[player][n4_choice].lv_关联值); }
+    } else if(purpose==26) {
+        any=false;s=1;while(s<=4) {
+            offer=gv_亚顿之矛兑换内容索引[player][s];
+            kind=3;value=gv_亚顿之矛已设计兑换内容[offer].lv_值;
+            if(gv_亚顿之矛已设计兑换内容[offer].lv_类型==ge_亚顿之矛兑换内容类型_获得卡牌) { kind=2;value=N4ModelTemplate(value); }
+            N5Hero6Option(row,kind,value,s-1,N5Hero6AdunAvailable(player,s),s);
+            any=any || n5_menuRaw[row][4]!=0;row+=1;s+=1;
+        }
+        if(gv_玩家的瓦斯数[player]>=1) { N5Hero6Option(row,0,0,0,true,0);row+=1;any=true; }
+        if(!any) { n5_menuRaw[0][3]=1;n5_menuRaw[0][4]=1; }
+    } else { n4_adapterError="unknown hero menu state";return false; }
+    n4_choiceCount=row;n5_choiceRaw[0]=purpose;
+    if(n5_hero6Menu[player]>0) { n5_features[3]=N5NormalizeInt(gv_选择对话框有效索引列表长度[player]+1); }
+    row=0;while(row<10) { i=0;while(i<8) { n5_features[1055+row*8+i]=N5NormalizeInt(n5_menuRaw[row][i]);i+=1; }row+=1; }
+    i=0;while(i<8) { n5_features[339+i]=N5NormalizeInt(n5_choiceRaw[i]);i+=1; }
+    return true;
+}
+void N5Hero6SecondFooter (int player,int choice) {
+    gv_选择对话框触发玩家=player;
+    gv_选择对话框触发关联值=gv_所有选择对话框[player][choice].lv_关联值;
+    gv_选择对话框触发关联值2=gv_所有选择对话框[player][choice].lv_关联值2;
+    N4ExecuteNative(gv_所有选择对话框[player][choice].lv_下方触发器2,true,true,player);
+    if(gv_所有选择对话框[player][choice].lv_点击下方按钮关闭对话框2) { gf_销毁当前显示的选择对话框并尝试推入新选择对话框(player); }
+}
+bool N5Hero6Commit (int player,int action) {
+    int hero=N5NativeHeroId(player);int purpose=n5_choiceRaw[0];int row=action-53;int s;
+    N4CursorAction(player,action,n4_heroStage[player],n4_choiceKind);
+    if(n4_heroStage[player]>=17 && action>=34 && action<=40) {
+        s=action-33;if(!N5Hero6Target(player,hero,s)) { return false; }
+        gv_玩家已选择的卡牌[player]=s;gv_玩家已选择的陈列商品[player]=0;
+        n4_heroStage[player]=0;n4_heroSource[player]=0;N4InvokeHero(player);return true;
+    }
+    if(action==86) {
+        if(hero==53) { n4_heroStage[player]=17;return true; }
+        if(hero==59) { n4_heroStage[player]=18;return true; }
+        if(hero==61) { n4_heroStage[player]=19;return true; }
+        if(hero==57 || hero==55) { n5_hero6Menu[player]=21;if(hero==55) { n5_hero6Menu[player]=24; }n5_hero6MenuRound[player]=gv_回合数;return true; }
+        N4InvokeHero(player);if(hero==50) { n5_ghostChangedRound[player]=gv_回合数; }return true;
+    }
+    if(action==85 && purpose==25) { gf_选择对话框执行下方按钮(player,n4_choice);return true; }
+    if(row<0 || row>=n4_choiceCount || n5_menuRaw[row][4]==0) { return false; }
+    if(purpose==21) {
+        s=n5_menuRaw[row][1];
+        if(s==1) { n4_heroStage[player]=20;n5_hero6Menu[player]=0; }
+        else if(s==2) { n5_hero6Menu[player]=22; }else { n5_hero6Menu[player]=23; }
+        return true;
+    }
+    if(purpose==22 || purpose==23 || purpose==24) {
+        s=n5_hero6Entries[row];
+        if(N4ModelTemplate(gv_card_templates_of_players_in_shop[player][s])!=n5_menuRaw[row][1]) { return false; }
+        gv_玩家已选择的卡牌[player]=0;gv_玩家已选择的陈列商品[player]=s;
+        n5_hero6Menu[player]=0;N4InvokeHero(player);return true;
+    }
+    if(purpose==26 && (n5_menuRaw[row][3]!=0 || n5_menuRaw[row][0]==0)) {
+        if(n5_menuRaw[row][3]!=0) { N5Hero6SecondFooter(player,n4_choice); }
+        else { gf_选择对话框执行下方按钮(player,n4_choice); }return true;
+    }
+    if(purpose==25 && n5_hero6Entries[row]==0) { N5Hero6SecondFooter(player,n4_choice);return true; }
+    gv_当前有效的选择对话框索引[player]=n4_choice;N4CommitChoice(player,n4_choice,n5_hero6Entries[row]);return true;
+}

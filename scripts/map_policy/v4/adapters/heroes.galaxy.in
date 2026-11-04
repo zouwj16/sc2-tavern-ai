@@ -1,0 +1,127 @@
+void N4RememberAdjutant (int player) { n4_adjutantRefreshes[player]=gv_玩家免费刷新次数[player]; }
+void N4RememberReserve (int player, int tier, int actual) { n4_reserved[player][tier]=N4ModelTemplate(actual); }
+void N4RememberCyclone (int player, bool used) { n4_cycloneCommitted[player]=used; }
+int N4UnitCount (int player, int slot, string kind) {
+    int i=1;
+    int count=0;
+    while(i<=gv_cards_of_players[player][slot].lv_units) {
+        if(!gv_cards_of_players[player][slot].lv_unitType2[i] && gv_cards_of_players[player][slot].lv_unitType[i]==kind) { count+=1; }
+        i+=1;
+    }
+    return count;
+}
+bool N4HeroTarget (int player, int stage, int slot) {
+    int i;
+    int other;
+    int actual=gv_cards_of_players[player][slot].lv_index;
+    int tier=gv_cards_of_players[player][slot].lv_star;
+    if(stage==4) { return slot!=n4_heroSource[player]; }
+    if(actual==0) { return false; }
+    if(stage==1) { return !gv_cards_of_players[player][slot].lv_evolved && tier<6; }
+    if(stage==2) { return gv_cards_of_players[player][slot].lv_units<200; }
+    if(stage==3 || stage==6 || stage==11) { return true; }
+    if(stage==5) { return actual>0 && tier<5; }
+    if(stage==7) { return gv_cards_of_players[player][slot].lv_race==0 && (N4UnitCount(player,slot,"TechLab")+N4UnitCount(player,slot,"Reactor")>0); }
+    if(stage==8) { return actual>0 && tier<=3; }
+    if(stage==9) {
+        other=1;
+        while(other<=7) { if(other!=slot && gv_cards_of_players[player][other].lv_index!=0 && gv_cards_of_players[player][other].lv_index!=-1) { return true; } other+=1; }
+        return false;
+    }
+    if(stage==10) { return tier>=1 && tier<=6 && (tier==6 || gv_玩家的晶体矿数[player]>=gv_阿巴瑟技能费用[player][1]); }
+    if(stage==12) { return gv_cards_of_players[player][slot].lv_race==0; }
+    if(stage==13) {
+        if(actual==-2) { return false; }
+        i=1;
+        while(i<=gv_cards_of_players[player][slot].lv_units) {
+            if(!gv_cards_of_players[player][slot].lv_unitType2[i] && DataTableGetBool(true,"N4/mechanical/"+gv_cards_of_players[player][slot].lv_unitType[i])) { return true; }
+            i+=1;
+        }
+    }
+    return false;
+}
+bool N4AnyHeroTarget (int player, int stage) {
+    int slot=1;
+    while(slot<=7) { if(N4HeroTarget(player,stage,slot)) { return true; } slot+=1; }
+    return false;
+}
+int N4HeroTargetStage (int hero) {
+    if(hero==HERO("雷诺")) { return 1; }
+    if(hero==HERO("探机")) { return 2; }
+    if(hero==HERO("大力神")) { return 3; }
+    if(hero==HERO("机械哨兵")) { return 5; }
+    if(hero==HERO("虫后")) { return 6; }
+    if(hero==HERO("SCV")) { return 7; }
+    if(hero==HERO("不朽者")) { return 8; }
+    if(hero==HERO("医疗兵")) { return 9; }
+    if(hero==HERO("阿巴瑟")) { return 10; }
+    if(hero==HERO("维京战机")) { return 11; }
+    if(hero==HERO("感染虫")) { return 12; }
+    if(hero==HERO("斯旺")) { return 13; }
+    return 0;
+}
+bool N4ViperTargetAvailable (int player) {
+    int opponent=gf_获取玩家本轮对手(player);
+    int slot=1;
+    if(opponent<1 || opponent>16 || !PlayerGroupHasPlayer(gv_存活玩家组,opponent)) { return false; }
+    while(slot<=gv__upper_limit_of_player_cards) {
+        if(gv_cards_of_players[opponent][slot].lv_index>0 && gv_cards_of_players[opponent][slot].lv_star>0) { return true; }
+        slot+=1;
+    }
+    return false;
+}
+bool N4HeroAvailable (int player) {
+    int hero=n4_heroes[0];
+    int money=gv_玩家的晶体矿数[player];
+    int slot;
+    int i;
+    int actual;
+    int model;
+    bool reserve=false;
+    if(hero==HERO("星港")) { return !N4StarportUsed(player) && gv_回合数<15; }
+    if(hero==HERO("斯旺")) { return N4AnyHeroTarget(player,13); }
+    if(hero==HERO("蒙斯克")) {
+        if(money<gv_蒙斯克技能费用[player][1]) { return false; }
+        slot=1;
+        while(slot<=7) { i=1; while(gv_cards_of_players[player][slot].lv_index!=0 && i<=gv_cards_of_players[player][slot].lv_units) {
+            if(!gv_cards_of_players[player][slot].lv_unitType2[i] && DataTableGetBool(true,"N4/mengsk/"+gv_cards_of_players[player][slot].lv_unitType[i])) { return true; }
+            i+=1;
+        } slot+=1; }
+        return false;
+    }
+    if(hero==HERO("SCV")) { return n4_heroValues[FEATURE("scv_charges")]>0 && n4_heroValues[FEATURE("scv_uses")]<2 && N4AnyHeroTarget(player,7); }
+    if(hero==HERO("干扰者")) {
+        if(n4_heroValues[FEATURE("disruptor_charges")]<=0) { return false; }
+        slot=9;
+        while(slot<=14) {
+            actual=gv_card_templates_of_players_in_shop[player][slot];
+            if(actual>0 && actual<301 && gv_所有卡牌模板[actual].lv_star>=1 && gv_所有卡牌模板[actual].lv_star<=6 && gv_所有卡牌模板[actual].lv_Identify!=3) { return true; }
+            slot+=1;
+        }
+        return false;
+    }
+    if(n4_heroValues[FEATURE("used")]!=0) { return false; }
+    if(hero==HERO("休伯利安点唱机")) { return gv_玩家的酒馆等级[player]>=2; }
+    if(hero==HERO("矿骡") || hero==HERO("飓风") || hero==HERO("战列巡航舰") || hero==HERO("解放者")) { return true; }
+    if(hero==HERO("异龙") || hero==HERO("陆战队员")) { return money>=2; }
+    if(hero==HERO("进化腔")) { return gv_回合数>1; }
+    if(hero==HERO("德拉肯钻机")) { return money>0; }
+    if(hero==HERO("巨像")) { return money>=gv_巨像技能消耗[player][1]; }
+    if(hero==HERO("飞蛇")) { return gv_玩家的酒馆等级[player]>=4 && !gv_角色技能已禁用[player][1] && N4ViperTargetAvailable(player); }
+    if(hero==HERO("探机")) { return money>=1 && N4AnyHeroTarget(player,2); }
+    if(hero==HERO("机械哨兵")) {
+        slot=9; while(slot<=14) { if(gv_card_templates_of_players_in_shop[player][slot]==0) { reserve=true; } slot+=1; }
+        return money>=3 && n4_heroValues[FEATURE("sentry_remaining")]>0 && reserve && N4AnyHeroTarget(player,5);
+    }
+    if(hero==HERO("虫后")) {
+        if(money<2 || !N4AnyHeroTarget(player,6)) { return false; }
+        model=1;
+        while(model<301) { actual=n4_actualTemplate[model];
+            if(actual>0 && gv_所有卡牌模板[actual].lv_star==gv_玩家的酒馆等级[player] && gv_卡牌模板卡池剩余数量[actual]>0 && DataTableGetBool(true,"N4/nonspecial-template/"+IntToString(model))) { return true; }
+            model+=1;
+        }
+        return false;
+    }
+    slot=N4HeroTargetStage(hero);
+    return slot>0 && N4AnyHeroTarget(player,slot);
+}

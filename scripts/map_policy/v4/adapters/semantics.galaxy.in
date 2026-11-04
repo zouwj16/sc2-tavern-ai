@@ -1,0 +1,242 @@
+string[256] n4_rulePrograms;
+string[256] n4_ruleTokens;
+int[256] n4_ruleModels;
+int n4_ruleCount;
+string n4_minerProgram;
+string n4_queenProgram;
+string n4_warpProgram;
+string n4_roles;
+int n4_behavior;
+int n4_warps;
+bool n4_dark;
+bool n4_guard;
+int n4_semanticIdentity;
+string N4Canonical (string program) {
+    string result="";
+    string character;
+    string number;
+    int i=1;
+    int end;
+    bool numeric;
+    int j;
+    while(i<=StringLength(program)) {
+        character=StringSub(program,i,i);
+        if(character=="[") {
+            end=i+1;
+            while(end<=StringLength(program) && StringSub(program,end,end)!="]") { end+=1; }
+            number=StringSub(program,i+1,end-1); numeric=StringLength(number)>0; j=1;
+            while(j<=StringLength(number)) {
+                character=StringSub(number,j,j);
+                if(StringFind("0123456789.-",character,c_stringCase)==0) { numeric=false; }
+                j+=1;
+            }
+            if(numeric && StringFind(number,".",c_stringCase)>0) {
+                while(StringSub(number,StringLength(number),StringLength(number))=="0") { number=StringSub(number,1,StringLength(number)-1); }
+                if(StringSub(number,StringLength(number),StringLength(number))==".") { number=StringSub(number,1,StringLength(number)-1); }
+                result+="["+number+"]"; i=end+1;
+            }
+            else { result+="["; i+=1; }
+        }
+        else {
+            // Only boolean spelling is normalized; instruction names, order,
+            // arguments and numeric values retain their exact identity.
+            if(i>1 && (StringSub(program,i-1,i-1)=="_" || StringSub(program,i-1,i-1)==".") &&
+               ((character=="T" && StringSub(program,i,i+3)=="True" && StringFind("._,",StringSub(program,i+4,i+4),c_stringCase)>0) ||
+                (character=="F" && StringSub(program,i,i+4)=="False" && StringFind("._,",StringSub(program,i+5,i+5),c_stringCase)>0))) {
+                if(character=="T") { result+="true"; i+=4; } else { result+="false"; i+=5; }
+            }
+            else { result+=character; i+=1; }
+        }
+    }
+    return result;
+}
+string N4TokenCode (int token) {
+    string result=IntToString(token);
+    while(StringLength(result)<4) { result="0"+result; }
+    return result;
+}
+void N4AddProgram (int model, string program, string tokens) {
+    if(program=="" || n4_ruleCount>=256) { return; }
+    n4_rulePrograms[n4_ruleCount]=N4Canonical(program);
+    n4_ruleTokens[n4_ruleCount]=tokens;
+    n4_ruleModels[n4_ruleCount]=model;
+    n4_ruleCount+=1;
+}
+void N4RegisterProgram (int model, string program) { N4AddProgram(model,program,N4TokenCode(n4_effectToken[model])); }
+string N4CardMemory (int player, int instance) { return "N4/card/"+IntToString(player)+"/"+IntToString(instance)+"/"; }
+void N4StoreCard (string key, string program) {
+    DataTableSetString(true,key+"program",program); DataTableSetString(true,key+"roles",n4_roles);
+    DataTableSetInt(true,key+"behavior",n4_behavior); DataTableSetInt(true,key+"warps",n4_warps);
+    DataTableSetBool(true,key+"dark",n4_dark); DataTableSetBool(true,key+"guard",n4_guard);
+    DataTableSetInt(true,key+"identity",n4_semanticIdentity);
+}
+void N4LoadCard (string key) {
+    n4_roles=DataTableGetString(true,key+"roles"); n4_behavior=DataTableGetInt(true,key+"behavior");
+    n4_warps=DataTableGetInt(true,key+"warps"); n4_dark=DataTableGetBool(true,key+"dark"); n4_guard=DataTableGetBool(true,key+"guard");
+    n4_semanticIdentity=DataTableGetInt(true,key+"identity");
+}
+bool N4DecodeCard (int player, structref<gs_CardObject> card) {
+    int model=N4ModelTemplate(card.lv_index);
+    string key=N4CardMemory(player,card.lv_location2);
+    string program=card.lv_specialString;
+    string canonical;
+    string prior=DataTableGetString(true,key+"roles");
+    int position;
+    int i;
+    int best;
+    int length;
+    int last=0;
+    n4_roles=""; n4_behavior=TOKEN("behavior:template"); n4_warps=0; n4_dark=false; n4_guard=false;
+    n4_semanticIdentity=card.lv_index;
+    if(card.lv_location2>0 && card.lv_index!=0) { DataTableSetBool(true,key+"gold",card.lv_evolved); }
+    if(DataTableGetInt(true,key+"identity")!=card.lv_index) { prior=""; }
+    if(card.lv_index<=0) {
+        if(card.lv_index==-1 && (program==DataTableGetString(true,"N4/derived/-1/0") || program==DataTableGetString(true,"N4/derived/-1/1"))) { n4_behavior=TOKEN("behavior:egg"); return true; }
+        if(card.lv_index==-2 && program==DataTableGetString(true,"N4/derived/-2/0")) { n4_behavior=TOKEN("behavior:factory"); return true; }
+        if(card.lv_index==-3 && program==DataTableGetString(true,"N4/derived/-3/0")) { n4_behavior=TOKEN("behavior:infected"); return true; }
+        n4_adapterError="unknown derived behavior"; return false;
+    }
+    if(model<=0) { n4_adapterError="unknown card identity"; return false; }
+    if(program!="" && program==DataTableGetString(true,key+"reject-program")) { n4_adapterError="unreviewed branch append provenance"; return false; }
+    if(card.lv_location2>0 && DataTableGetInt(true,key+"identity")==card.lv_index && DataTableGetInt(true,key+"behavior")>0 && program==DataTableGetString(true,key+"program")) { N4LoadCard(key); return true; }
+    if(program==gv_所有卡牌模板[card.lv_index].lv_specialString) { n4_roles=N4TokenCode(n4_effectToken[model]); }
+    else {
+        canonical=N4Canonical(program);
+        if(canonical==n4_minerProgram || canonical==n4_queenProgram || canonical=="") {
+            n4_roles=prior; if(n4_roles=="") { n4_roles=N4TokenCode(n4_effectToken[model]); }
+            if(canonical==n4_minerProgram) { n4_behavior=TOKEN("behavior:miner"); }
+            else if(canonical==n4_queenProgram) { n4_behavior=TOKEN("behavior:queen"); }
+            else { n4_behavior=TOKEN("behavior:inert"); }
+        }
+        else {
+            position=1;
+            while(position<=StringLength(canonical)) {
+                best=-1; length=0; i=0;
+                while(i<n4_ruleCount) {
+                    if(StringLength(n4_rulePrograms[i])>length && StringSub(canonical,position,position+StringLength(n4_rulePrograms[i])-1)==n4_rulePrograms[i]) { best=i; length=StringLength(n4_rulePrograms[i]); }
+                    i+=1;
+                }
+                if(best>=0) {
+                    if(last==146 && n4_ruleModels[best]==146) { n4_roles+=StringSub(n4_ruleTokens[best],5,StringLength(n4_ruleTokens[best])); }
+                    else { n4_roles+=n4_ruleTokens[best]; }
+                    last=n4_ruleModels[best]; position+=length;
+                }
+                else if(n4_warpProgram!="" && StringSub(canonical,position,position+StringLength(n4_warpProgram)-1)==n4_warpProgram) { n4_warps+=1; position+=StringLength(n4_warpProgram); }
+                else if(StringSub(canonical,position,position+13)=="DarkContainer,") { n4_dark=true; position+=14; }
+                else { n4_adapterError="unknown executable card semantics"; return false; }
+            }
+        }
+    }
+    if(card.lv_location2>0) { N4StoreCard(key,program); }
+    return true;
+}
+void N4RememberCard (int player, int slot) {
+    if(slot<1 || slot>7 || !n4_owned[player] || gv_cards_of_players[player][slot].lv_index==0) { return; }
+    N4DecodeCard(player,gv_cards_of_players[player][slot]);
+}
+void N4ForgetCard (int player, int slot) {
+    string key=N4CardMemory(player,gv_cards_of_players[player][slot].lv_location2);
+    DataTableValueRemove(true,key+"identity");
+    DataTableValueRemove(true,key+"reject-program");
+}
+void N4RememberCouncilAppend (int player, int slot, int branch) {
+    string key=N4CardMemory(player,gv_cards_of_players[player][slot].lv_location2);
+    string program=gv_cards_of_players[player][slot].lv_specialString;
+    string previous=DataTableGetString(true,key+"program");
+    string tail=N4Canonical(StringSub(program,StringLength(previous)+1,StringLength(program)));
+    string addition=N4TokenCode(DataTableGetInt(true,"N4/branch/146/"+IntToString(branch)));
+    string wanted=N4TokenCode(n4_effectToken[146])+addition;
+    int i=0;
+    int position=0;
+    int end=0;
+    int found=0;
+    int token;
+    bool known=false;
+    if(!n4_owned[player]) { N4ForgetCard(player,slot); return; }
+    while(i<n4_ruleCount) {
+        if(n4_ruleModels[i]==146 && n4_ruleTokens[i]==wanted && n4_rulePrograms[i]==tail) { known=true; }
+        i+=1;
+    }
+    N4LoadCard(key);
+    i=1;
+    while(i<=StringLength(n4_roles)) {
+        token=StringToInt(StringSub(n4_roles,i,i+3));
+        if(token==n4_effectToken[146]) { position=i; found+=1; }
+        i+=4;
+    }
+    if(!known || found!=1 || n4_semanticIdentity!=gv_cards_of_players[player][slot].lv_index || StringSub(program,1,StringLength(previous))!=previous) {
+        DataTableSetString(true,key+"reject-program",program); return;
+    }
+    end=position+4;
+    while(end<=StringLength(n4_roles) && DataTableGetInt(true,"N4/rule-kind/"+IntToString(StringToInt(StringSub(n4_roles,end,end+3))))==4) { end+=4; }
+    n4_roles=StringSub(n4_roles,1,end-1)+addition+StringSub(n4_roles,end,StringLength(n4_roles));
+    N4StoreCard(key,program);
+}
+void N4CopyCardMemory (int player, int before, int after) {
+    string key=N4CardMemory(player,before);
+    string program=DataTableGetString(true,key+"program");
+    if(before==after || DataTableGetInt(true,key+"behavior")==0) { return; }
+    N4LoadCard(key); N4StoreCard(N4CardMemory(player,after),program);
+    DataTableSetBool(true,N4CardMemory(player,after)+"gold",DataTableGetBool(true,key+"gold"));
+}
+void N4RememberFusion (int player, int origin, int target) {
+    string roles;
+    int behavior;
+    int warps;
+    bool dark;
+    bool guard;
+    if(!N4DecodeCard(player,gv_cards_of_players[player][target])) { return; }
+    roles=n4_roles; behavior=n4_behavior; warps=n4_warps; dark=n4_dark; guard=n4_guard;
+    if(!N4DecodeCard(player,gv_cards_of_players[player][origin])) { return; }
+    n4_roles=roles+n4_roles; n4_behavior=behavior; n4_warps+=warps; n4_dark=n4_dark || dark; n4_guard=n4_guard || guard;
+    n4_semanticIdentity=gv_cards_of_players[player][target].lv_index;
+    N4StoreCard(N4CardMemory(player,gv_cards_of_players[player][target].lv_location2),gv_cards_of_players[player][target].lv_specialString+gv_cards_of_players[player][origin].lv_specialString);
+}
+void N4RememberGuard (int player, int slot) {
+    string key=N4CardMemory(player,gv_cards_of_players[player][slot].lv_location2);
+    N4LoadCard(key);
+    if(n4_roles=="") { n4_roles=N4TokenCode(n4_effectToken[N4ModelTemplate(gv_cards_of_players[player][slot].lv_index)]); }
+    n4_behavior=TOKEN("behavior:template"); n4_guard=true;
+    n4_semanticIdentity=gv_cards_of_players[player][slot].lv_index;
+    N4StoreCard(key,gv_cards_of_players[player][slot].lv_specialString);
+}
+void N4RememberDerived (int player, int slot) {
+    string key="N4/derived/"+IntToString(gv_cards_of_players[player][slot].lv_index)+"/";
+    string program=gv_cards_of_players[player][slot].lv_specialString;
+    if(DataTableGetString(true,key+"0")=="" || DataTableGetString(true,key+"0")==program) { DataTableSetString(true,key+"0",program); }
+    else { DataTableSetString(true,key+"1",program); }
+}
+void N4AppendRules () {
+    int i=1;
+    int token;
+    N4Append(n4_behavior,1.0,5);
+    while(i<=StringLength(n4_roles)) {
+        token=StringToInt(StringSub(n4_roles,i,i+3));
+        N4Append(token,1.0,DataTableGetInt(true,"N4/rule-kind/"+IntToString(token)));
+        i+=4;
+    }
+    if(n4_dark) { N4Append(TOKEN("flag:dark_container"),1.0,5); }
+    if(n4_warps>0) { N4Append(TOKEN("count:war_pig_warps"),IntToFixed(n4_warps),5); }
+}
+int N4FindRoleIndex (int player, int slot, int role) {
+    int i=1;
+    int index=-1;
+    int found=-1;
+    int token;
+    if(slot<1 || slot>7 || role<1 || role>300) { return -1; }
+    if(gv_cards_of_players[player][slot].lv_index==0) { N4LoadCard(N4CardMemory(player,gv_cards_of_players[player][slot].lv_location2)); }
+    else if(!N4DecodeCard(player,gv_cards_of_players[player][slot])) { return -1; }
+    while(i<=StringLength(n4_roles)) {
+        token=StringToInt(StringSub(n4_roles,i,i+3));
+        if(DataTableGetInt(true,"N4/rule-kind/"+IntToString(token))==3) {
+            index+=1;
+            if(token==n4_effectToken[role]) { if(found>=0) { return -1; } found=index; }
+        }
+        i+=4;
+    }
+    return found;
+}
+bool N4OriginGold (int player, int slot) {
+    if(gv_cards_of_players[player][slot].lv_index!=0) { return gv_cards_of_players[player][slot].lv_evolved; }
+    return DataTableGetBool(true,N4CardMemory(player,gv_cards_of_players[player][slot].lv_location2)+"gold");
+}

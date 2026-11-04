@@ -1,0 +1,74 @@
+// Exact input equality, not a lossy hash. One entry keeps the normal map within
+// its engine allocation budget. Partial/failed/cancelled forwards never publish.
+bool n5_resultEnabled=true;
+bool[1] n5_resultValid;
+fixed[1][1359] n5_resultFeatures;
+int[1][59] n5_resultTemplates;
+int[1][1687] n5_resultCounts;
+int[1][20] n5_resultMenuUnits;
+bool[1][88] n5_resultMask;
+fixed[1][88] n5_resultLogits;
+int[1] n5_resultSelected;
+int[1] n5_resultTokens;
+int[1] n5_resultEpochs;
+int n5_modelEpoch;
+int n5_resultStartedEpoch;
+int n5_resultNext;
+int n5_resultHits;
+int n5_resultMisses;
+void N5ResetResults () {
+    int i=0;while(i<1) { n5_resultValid[i]=false;i+=1; }
+    n5_resultNext=0;n5_resultHits=0;n5_resultMisses=0;
+}
+void N5InvalidateModel () {
+    n5_modelEpoch+=1;
+    N5ResetCaches();N5ResetResults();
+}
+bool N5ResultEqual (int slot) {
+    int i=0;int row;
+    if(!n5_resultValid[slot] || n5_resultEpochs[slot]!=n5_modelEpoch) { return false; }
+    while(i<88) { if(n4_mask[i]!=n5_resultMask[slot][i]) { return false; }i+=1; }
+    i=0;while(i<59) { if(n5_templates[i]!=n5_resultTemplates[slot][i]) { return false; }i+=1; }
+    i=0;while(i<1359) { if(n5_features[i]!=n5_resultFeatures[slot][i]) { return false; }i+=1; }
+    i=0;while(i<20) { if(n5_menuUnits[i]!=n5_resultMenuUnits[slot][i]) { return false; }i+=1; }
+    row=0;while(row<7) {
+        i=0;while(i<241) { if(n5_counts[row][i]!=n5_resultCounts[slot][row*241+i]) { return false; }i+=1; }
+        row+=1;
+    }
+    return true;
+}
+bool N5ResultFetch () {
+    int probe=0;int slot;int i;
+    if(!n5_resultEnabled || n4_failed || n4_cancelled) { return false; }
+    if(N4VersionEnded()) { n4_cancelled=true;return false; }
+    while(probe<1) {
+        slot=0;
+        if(N5ResultEqual(slot)) {
+            i=0;while(i<88) { n4_logits[i]=n5_resultLogits[slot][i];i+=1; }
+            n4_selected=n5_resultSelected[slot];n4_count=n5_resultTokens[slot];
+            n5_resultHits+=1;return true;
+        }
+        probe+=1;
+    }
+    n5_resultMisses+=1;return false;
+}
+void N5ResultStore () {
+    int slot=n5_resultNext;int i=0;int row=0;
+    if(!n5_resultEnabled || n4_failed || n4_cancelled || n5_resultStartedEpoch!=n5_modelEpoch) { return; }
+    if(N4VersionEnded()) { n4_cancelled=true;return; }
+    if(n4_selected<0 || n4_selected>=88 || !n4_mask[n4_selected]) { return; }
+    n5_resultValid[slot]=false;
+    while(i<1359) { n5_resultFeatures[slot][i]=n5_features[i];i+=1; }
+    i=0;while(i<59) { n5_resultTemplates[slot][i]=n5_templates[i];i+=1; }
+    i=0;while(i<20) { n5_resultMenuUnits[slot][i]=n5_menuUnits[i];i+=1; }
+    while(row<7) {
+        i=0;while(i<241) { n5_resultCounts[slot][row*241+i]=n5_counts[row][i];i+=1; }
+        row+=1;
+    }
+    i=0;while(i<88) {
+        n5_resultMask[slot][i]=n4_mask[i];n5_resultLogits[slot][i]=n4_logits[i];i+=1;
+    }
+    n5_resultSelected[slot]=n4_selected;n5_resultTokens[slot]=n4_count;
+    n5_resultEpochs[slot]=n5_modelEpoch;n5_resultValid[slot]=true;
+    n5_resultNext=0;
+}

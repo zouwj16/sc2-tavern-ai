@@ -1,0 +1,28 @@
+// Training approximates the endgame restoration by a preselected 13..15 round.
+// Use its midpoint as a model expectation only. Never schedule/reset gameplay.
+const int c_n5JukeboxRestoreEstimate = 14;
+int[17] n5_jukeboxCount;
+int[17][2] n5_jukeboxPicks;
+int[17][2] n5_jukeboxRounds;
+bool N5JukeboxRaceAvailable (int tier,int race);
+void N5RememberJukebox (int player,int actual) {
+    int index;
+    int model;
+    if(player<1 || player>16 || N5NativeHeroId(player)!=40) { return; }
+    model=N4ModelTemplate(actual);
+    if(model<=0 || model>300) { N4Fail("jukebox received unknown template");return; }
+    n5_jukeboxCount[player]+=1;
+    index=0;if(n5_jukeboxCount[player]>1) { index=1; }
+    n5_jukeboxPicks[player][index]=model;
+    n5_jukeboxRounds[player][index]=gv_回合数;
+}
+bool N5JukeboxRaceAvailable (int tier,int race) {
+    int actual=1;
+    while(actual<=gv_卡牌模板数量 && actual<=gv_常规模板索引结束) {
+        if(gv_所有卡牌模板[actual].lv_star==tier && gv_所有卡牌模板[actual].lv_race==race
+            && gv_所有卡牌模板[actual].lv_Identify!=ge_卡牌识别符_无法进入卡池
+            && gv_所有卡牌模板[actual].lv_Identify!=ge_卡牌识别符_建筑卡) { return true; }
+        actual+=1;
+    }
+    return false;
+}

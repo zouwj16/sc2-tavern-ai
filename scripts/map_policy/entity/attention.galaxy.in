@@ -1,0 +1,173 @@
+// Present entities and legal empty deployment queries are packed. Empty
+// destinations are excluded from keys and never enter a softmax denominator.
+int[32][384] n5_qkv;
+fixed[32] n5_attentionScores;
+int[32] n5_attentionWeights;
+int[4] n5_queryChunk;
+int[4] n5_valueChunk;
+int N5LayerOffset (int layer, int field);
+
+void N5PrepareAttention () {
+    int head=0;
+    int row;
+    int i;
+    int q;
+    int k;
+    int v;
+    while(head<4) {
+        q=1;k=1;v=1;row=0;
+        while(row<n4_count) {
+            i=head*32;
+            while(i<(head+1)*32) {
+                q=MaxI(q,AbsI(n5_qkv[row][i]));
+                k=MaxI(k,AbsI(n5_qkv[row][128+i]));
+                v=MaxI(v,AbsI(n5_qkv[row][256+i]));i+=1;
+            }
+            row+=1;
+        }
+        // Divide the bound sequentially: q*k itself might overflow int32.
+        n5_queryChunk[head]=MinI(32,(2147483647/q)/k);
+        n5_valueChunk[head]=MinI(32,524287/v);head+=1;
+    }
+}
+fixed N5QueryDot (int row, int key, int column) {
+    int i=0;
+    int whole=0;
+    int remainder=0;
+    int x;
+    int w;
+    int product;
+    int end;
+    int sum;
+    int chunk=n5_queryChunk[column/32];
+    while(i<32) {
+        if(chunk>0) {
+            end=MinI(32,i+chunk);sum=0;
+            while(i<end) { sum+=n5_qkv[row][column+i]*n5_qkv[key][128+column+i];i+=1; }
+            whole+=sum/4096;remainder+=sum%4096;
+        } else {
+        x=n5_qkv[row][column+i]; w=n5_qkv[key][128+column+i];
+        product=w*(x%4096);
+        whole+=w*(x/4096)+product/4096;
+        remainder+=product%4096;i+=1;
+        }
+    }
+    return N4FromRaw(N4Finish(whole,remainder));
+}
+fixed N5ValueDot (int column) {
+    int i=0;
+    int whole=0;
+    int remainder=0;
+    int x;
+    int w;
+    int product;
+    int end;
+    int sum;
+    int chunk=n5_valueChunk[(column-256)/32];
+    while(i<n4_count) {
+        if(chunk>0) {
+            end=MinI(n4_count,i+chunk);sum=0;
+            while(i<end) { sum+=n5_qkv[i][column]*n5_attentionWeights[i];i+=1; }
+            whole+=sum/4096;remainder+=sum%4096;
+        } else {
+        x=n5_qkv[i][column]; w=n5_attentionWeights[i];
+        product=w*(x%4096);
+        whole+=w*(x/4096)+product/4096;
+        remainder+=product%4096;i+=1;
+        }
+    }
+    return N4FromRaw(N4Finish(whole,remainder));
+}
+void N5Attention () {
+    int key=0;
+    int i;
+    fixed maximum=-32768.0;
+    fixed total=0.0;
+    fixed weight;
+    while(key<n4_count) {
+        if(n5_keyPresent[key]) {
+        n5_attentionScores[key]=N5QueryDot(n4_row,key,n4_head*32)*0.176776695297;
+        maximum=MaxF(maximum,n5_attentionScores[key]);
+        }
+        key+=1;
+    }
+    key=0;
+    while(key<n4_count) {
+        weight=0.0;
+        if(n5_keyPresent[key]) { weight=N4Exp(n5_attentionScores[key]-maximum); }
+        n5_attentionWeights[key]=N4Raw(weight);
+        if(AbsI(n5_attentionWeights[key])>4096) { N4Fail("entity attention weight range");return; }
+        total+=weight;key+=1;
+    }
+    if(total<=0.0) { N4Fail("entity attention normalization");return; }
+    i=0;
+    while(i<32) {
+        n4_work[0][n4_row*128+n4_head*32+i]=N5ValueDot(256+n4_head*32+i)/total;
+        i+=1;
+    }
+}
+void N5CopyTokens () {
+    int row=0;
+    int i;
+    while(row<n4_count) {
+        i=0;while(i<128) { n4_work[0][row*128+i]=n5_tokens[row][i];i+=1; }
+        row+=1;
+    }
+}
+void N5AddTokens () {
+    int row=0;
+    int i;
+    while(row<n4_count) {
+        i=0;while(i<128) { n5_tokens[row][i]+=n4_work[1][row*128+i];i+=1; }
+        row+=1;
+    }
+}
+void N5Block (int layer) {
+    int row;
+    int head;
+    int i;
+    if(layer==0) { N5FirstQKV(); }
+    else {
+    N5CopyTokens();
+    N4Norm(0,1,n4_count,128,N5LayerOffset(layer,0),N5LayerOffset(layer,1),false);
+    N4Linear(1,0,n4_count,128,384,N5LayerOffset(layer,2),N5LayerOffset(layer,3));
+    row=0;
+    while(row<n4_count) {
+        i=0;
+        while(i<384) { n5_qkv[row][i]=N4Raw(n4_work[0][row*384+i]);i+=1; }
+        row+=1;
+    }
+    }
+    N5PrepareAttention();row=0;
+    while(row<n4_count && !n4_failed && !n4_cancelled) {
+        head=0;
+        while(head<4 && !n4_failed && !n4_cancelled) {
+            n4_row=row;n4_head=head;
+            // Installer dispatches worker job 2 to N5Attention. N4Run retains
+            // the base map's time budget, cancellation and cooperative waits.
+            N4Run(2,n4_count*64);head+=1;
+        }
+        row+=1;
+    }
+    N4Linear(0,1,n4_count,128,128,N5LayerOffset(layer,4),N5LayerOffset(layer,5));
+    N5AddTokens();N5CopyTokens();
+    N4Norm(0,1,n4_count,128,N5LayerOffset(layer,6),N5LayerOffset(layer,7),false);
+    N4Linear(1,0,n4_count,128,256,N5LayerOffset(layer,8),N5LayerOffset(layer,9));
+    i=0;while(i<n4_count*256) { n4_work[0][i]=N4Gelu(n4_work[0][i]);i+=1; }
+    N4Linear(0,1,n4_count,256,128,N5LayerOffset(layer,10),N5LayerOffset(layer,11));
+    N5AddTokens();
+}
+void N5Transform () {
+    int layer=0;
+    int row;
+    int i;
+    if(n4_count<1 || n4_count>32) { N4Fail("entity token count");return; }
+    while(layer<3 && !n4_failed && !n4_cancelled) { N5Block(layer);layer+=1; }
+    N5CopyTokens();
+    N4Norm(0,1,n4_count,128,W5("final_norm.weight"),W5("final_norm.bias"),false);
+    row=0;
+    while(row<n4_count) {
+        i=0;while(i<128) { n5_tokens[row][i]=n4_work[1][row*128+i];i+=1; }
+        row+=1;
+    }
+}

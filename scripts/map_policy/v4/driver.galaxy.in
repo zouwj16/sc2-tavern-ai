@@ -1,0 +1,151 @@
+bool n4_ready;
+int n4_loaded;
+int n4_loadBlock;
+timer n4_loadTimer;
+trigger n4_loadWorker;
+bank n4_bank;
+int n4_case;
+int n4_fixtureCursor;
+string n4_fixtureData;
+bool n4_benchmark = false;
+bool n4_profileFrames = false;
+
+void N4ProfileMark (string label) {
+    BankValueSetFromString(n4_bank,"profile","label",label); BankSave(n4_bank);
+    Wait(0.0,c_timeGame);
+}
+
+void N4Status (int stage) {
+    BankValueSetFromInt(n4_bank,"status","stage",stage);
+    BankValueSetFromInt(n4_bank,"status","loaded",n4_loaded);
+    BankValueSetFromString(n4_bank,"status","error",n4_error);
+    BankSave(n4_bank);
+}
+bool N4LoadBlock (bool testConds, bool runActions) {
+    int i = 1;
+    string data;
+    if (!runActions) { return true; }
+    data = TextToString(StringExternal("N4/Weights/"+IntToString(n4_loadBlock)));
+    if (StringLength(data) < 11 || StringLength(data)%11 != 0) { N4Fail("missing weight block"); return true; }
+    while (i <= StringLength(data) && n4_loaded < WEIGHT_COUNT) {
+        n4_weights[n4_loaded/4096][n4_loaded%4096] = StringToInt(StringSub(data,i,i+10));
+        n4_loaded += 1; i += 11;
+    }
+    n4_loadBlock += 1;
+    return true;
+}
+int N4FixtureRead () {
+    int position = n4_fixtureCursor%128;
+    int value;
+    if (position == 0) {
+        if (n4_fixtureCursor%2048 == 0) { Wait(0.0,c_timeGame); }
+        n4_fixtureData = TextToString(StringExternal("N4/Fixture/"+IntToString(n4_case)+"/"+IntToString(n4_fixtureCursor/128)));
+    }
+    if (StringLength(n4_fixtureData) < position*11+11) { N4Fail("missing fixture block"); return 0; }
+    value = StringToInt(StringSub(n4_fixtureData,position*11+1,position*11+11)); n4_fixtureCursor += 1;
+    return value;
+}
+void N4LoadFixture () {
+    int row;
+    int i;
+    int count;
+    n4_fixtureCursor = 0; count = N4FixtureRead();
+    if (count <= 0 || count > 16384) { N4Fail("fixture bounds"); return; }
+    i = 0; while (i < 65) { n4_global[i] = N4FromRaw(N4FixtureRead()); i += 1; }
+    row = 0; while (row < 53) { i = 0; while (i < 88) { n4_cards[row][i] = N4FromRaw(N4FixtureRead()); i += 1; } row += 1; }
+    row = 0; while (row < 4) { i = 0; while (i < 46) { n4_heroFeatures[row][i] = N4FromRaw(N4FixtureRead()); i += 1; } row += 1; }
+    i = 0; while (i < 301) { n4_pool[i] = N4FromRaw(N4FixtureRead()); i += 1; }
+    i = 0; while (i < 53) { n4_ids[i] = N4FixtureRead(); i += 1; }
+    i = 0; while (i < 53) { n4_links[i] = N4FixtureRead(); i += 1; }
+    i = 0; while (i < 53) { n4_present[i] = N4FixtureRead() != 0; i += 1; }
+    i = 0; while (i < 4) { n4_heroes[i] = N4FixtureRead(); i += 1; }
+    i = 0; while (i < 88) { n4_mask[i] = N4FixtureRead() != 0; i += 1; }
+    i = 0; while (i < 55) { n4_offsets[i] = N4FixtureRead(); i += 1; }
+    row = 0; while (row < count) { i = 0; while (i < 3) { n4_sequences[row][i] = N4FromRaw(N4FixtureRead()); i += 1; } row += 1; }
+}
+bool N4FixtureLoop (bool testConds, bool runActions) {
+    int i;
+    string section;
+    timer clock;
+    if (!runActions) { return true; }
+    clock = TimerCreate();
+    n4_case = 0;
+    while (n4_case < FIXTURE_COUNT && !n4_failed) {
+        N4LoadFixture(); N4Status(3);
+        if (n4_benchmark) { N4ResetCaches(); }
+        if(n4_profileFrames) { N4ProfileMark("case"+IntToString(n4_case)); }
+        TimerStart(clock,6000.0,false,c_timeGame);
+        N4Forward();
+        section = "case"+IntToString(n4_case);
+        BankSectionRemove(n4_bank,section);
+        BankValueSetFromInt(n4_bank,section,"selected",n4_selected);
+        BankValueSetFromString(n4_bank,section,"error",n4_error);
+        BankValueSetFromFixed(n4_bank,section,"game_seconds",TimerGetElapsed(clock));
+        i = 0;
+        while (i < 88) { if (n4_mask[i]) { BankValueSetFromString(n4_bank,section,"logit"+IntToString(i),FixedToString(n4_logits[i],6)); } i += 1; }
+        BankSave(n4_bank);
+        if (n4_benchmark && !n4_failed) {
+            if(n4_profileFrames) { N4ProfileMark("warm"+IntToString(n4_case)); }
+            TimerStart(clock,6000.0,false,c_timeGame); N4Forward();
+            section = "warm"+IntToString(n4_case);
+            BankSectionRemove(n4_bank,section);
+            BankValueSetFromInt(n4_bank,section,"selected",n4_selected);
+            BankValueSetFromFixed(n4_bank,section,"game_seconds",TimerGetElapsed(clock));
+            i = 0; while (i < 88) { if (n4_mask[i]) { BankValueSetFromString(n4_bank,section,"logit"+IntToString(i),FixedToString(n4_logits[i],6)); } i += 1; }
+            BankValueSetFromInt(n4_bank,"cache","sequence_hits",n4_sequenceHits);
+            BankValueSetFromInt(n4_bank,"cache","sequence_misses",n4_sequenceMisses);
+            BankValueSetFromInt(n4_bank,"cache","pool_hits",n4_poolHits); BankSave(n4_bank);
+        }
+        if(n4_profileFrames) { N4ProfileMark("idle"); }
+        BankValueSetFromInt(n4_bank,"inference","forced",n4_forcedDecisions);
+        BankValueSetFromInt(n4_bank,"inference","full",n4_fullDecisions);
+        n4_case += 1; BankValueSetFromInt(n4_bank,"status","completed",n4_case); N4Status(4);
+        Wait(0.0,c_timeGame);
+    }
+    if (n4_failed) { N4Status(-1); } else { N4Status(6); }
+    return true;
+}
+void N4OnReady ();
+bool N4LoadTick (bool testConds, bool runActions) {
+    int blocks = 0;
+    int before;
+    if (!runActions || n4_ready) { return true; }
+    while (blocks < 32 && n4_loaded < WEIGHT_COUNT && !n4_failed) {
+        before = n4_loadBlock; TriggerExecute(n4_loadWorker,false,true);
+        if (n4_loadBlock != before+1 && !n4_failed) { N4Fail("weight loader aborted"); }
+        blocks += 1;
+    }
+    N4Status(1);
+    if (n4_failed) { TimerPause(n4_loadTimer,true); N4Status(-1); return true; }
+    if (n4_loaded == WEIGHT_COUNT) {
+        n4_ready = true; TimerPause(n4_loadTimer,true); N4Status(2); N4OnReady();
+    }
+    return true;
+}
+bool N4Boot (bool testConds, bool runActions) {
+    trigger tick;
+    if (!runActions) { return true; }
+    Wait(1.0,c_timeGame);
+    n4_bank = BankLoad("SC2NNV4",1); BankWait(n4_bank);
+    BankSectionRemove(n4_bank,"status");
+    BankSectionRemove(n4_bank,"inference");
+    BankSectionRemove(n4_bank,"profile");
+    BankSectionRemove(n4_bank,"header_probe");
+    BankSectionRemove(n4_bank,"header_restored");
+    BankSectionRemove(n4_bank,"badge_before_release");
+    BankSectionRemove(n4_bank,"departure_test");
+    BankSectionRemove(n4_bank,"match"); BankSectionRemove(n4_bank,"rank");
+    BankSectionRemove(n4_bank,"fallback"); BankSectionRemove(n4_bank,"model_actions");
+    BankSectionRemove(n4_bank,"original_ai_turns"); BankSectionRemove(n4_bank,"hp");
+    BankSectionRemove(n4_bank,"blocked"); BankSectionRemove(n4_bank,"model_hero");
+    BankSectionRemove(n4_bank,"recovery_actions"); BankSectionRemove(n4_bank,"recovery");
+    BankValueSetFromString(n4_bank,"status","checkpoint","CHECKPOINT_HASH");
+    n4_worker = TriggerCreate("N4Worker"); n4_loadWorker = TriggerCreate("N4LoadBlock");
+    n4_loadTimer = TimerCreate(); tick = TriggerCreate("N4LoadTick");
+    TriggerAddEventTimer(tick,n4_loadTimer); TimerStart(n4_loadTimer,0.0625,true,c_timeGame);
+    return true;
+}
+void N4Init () {
+    ACTION_INIT
+    TriggerExecute(TriggerCreate("N4Boot"),false,false);
+}

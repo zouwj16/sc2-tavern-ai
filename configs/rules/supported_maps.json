@@ -1,0 +1,11 @@
+{
+  "format_version": 1,
+  "maps": [
+    {
+      "version": "v1.3.5.16",
+      "label": "星际酒馆 v1.3.5.16",
+      "map_sha256": "eead44905e8c68b59ee7c45721e0a5b32d11841f74a179560e2eb6351e98bad2",
+      "rules_fingerprint": "2280bfca030fe7a4fe8ea4f09365df1ebba78eb24933afa372f114305bad8878"
+    }
+  ]
+}

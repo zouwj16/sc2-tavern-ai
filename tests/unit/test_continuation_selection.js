@@ -1,0 +1,17 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const source=fs.readFileSync('sc2shop/rl/dashboard_compare.js','utf8');
+const context=vm.createContext({});
+vm.runInContext(source.slice(source.indexOf('function continuationSelection('),source.indexOf('function statusLabel(')),context);
+const runs=[{name:'new',members:['old','middle','new']},{name:'other',members:['other']}];
+const map=(selected,hidden)=>context.continuationSelection(runs,new Set(selected),new Set(hidden));
+let next=map(['old','middle','new','other'],['middle']);
+assert.deepEqual([...next.selected],['new','other']);assert.deepEqual([...next.hidden],[]);
+next=map(['old','middle'],['old','middle']);assert.deepEqual([...next.hidden],['new']);
+next=map(['old','missing'],[]);assert.deepEqual([...next.selected],['new']);
+console.log('Continuation selection, deduplication and visibility passed');
+context.state={selected:new Set(['new']),trajectories:[],error:null};
+context.visibleTrajectories=()=>[];
+vm.runInContext(source.slice(source.indexOf('function emptyText('),source.indexOf('function draw(chart)')),context);
+assert.match(context.emptyText({}),/加载/);
+context.state.trajectories=[{name:'new'}];assert.match(context.emptyText({}),/隐藏/);
+context.state.selected.clear();assert.match(context.emptyText({}),/勾选/);

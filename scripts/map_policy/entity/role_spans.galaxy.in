@@ -1,0 +1,75 @@
+// Resolve an executing sub-effect by its ordinal in the complete native
+// program, never by the first matching template name. N5ReadRoles runs first.
+string n5_roleProgram;
+
+bool N5BuildRoleProgram (int role) {
+    int i=0;
+    int branch;
+    int actual;
+    string token=N4TokenCode(n4_effectToken[n5_roleIds[role]]);
+    string complete=token;
+    string part;
+    n5_roleProgram="";
+    while(i<n5_roleVariantCounts[role]) {
+        complete+=N4TokenCode(DataTableGetInt(true,"N4/branch/"+IntToString(n5_roleIds[role])+"/"+IntToString(n5_roleVariants[role][i])));
+        i+=1;
+    }
+    if(n5_roleVariantCounts[role]==0) {
+        actual=n4_actualTemplate[n5_roleIds[role]];
+        if(actual<=0) { n4_adapterError="role program template";return false; }
+        n5_roleProgram=N4Canonical(gv_所有卡牌模板[actual].lv_specialString);
+        return true;
+    }
+    i=0;
+    while(i<n4_ruleCount) {
+        if(n4_ruleTokens[i]==complete) { n5_roleProgram=n4_rulePrograms[i];return true; }
+        i+=1;
+    }
+    // Council may append several distinct variants into one ordered role.
+    if(n5_roleIds[role]!=146) { n4_adapterError="role program variant";return false; }
+    branch=0;
+    while(branch<n5_roleVariantCounts[role]) {
+        part=token+N4TokenCode(DataTableGetInt(true,"N4/branch/146/"+IntToString(n5_roleVariants[role][branch])));
+        i=0;while(i<n4_ruleCount && n4_ruleTokens[i]!=part) { i+=1; }
+        if(i==n4_ruleCount) { n4_adapterError="Council role program variant";return false; }
+        n5_roleProgram+=n4_rulePrograms[i];branch+=1;
+    }
+    return true;
+}
+
+int N5RoleForProgramOrdinal (string program,int ordinal) {
+    int role=0;
+    int position=1;
+    int consumed=0;
+    int count;
+    int length;
+    int found=-1;
+    program=N4Canonical(program);
+    if(ordinal<1) { return -1; }
+    while(role<n5_roleCount) {
+        if(!N5BuildRoleProgram(role)) { return -1; }
+        length=StringLength(n5_roleProgram);
+        while(length>0 && StringSub(program,position,position+length-1)!=n5_roleProgram) {
+            // Fusion preserves extra warp/dark instructions between the two
+            // source programs, not only at the end of the final program.
+            if(n4_warpProgram!="" && StringSub(program,position,position+StringLength(n4_warpProgram)-1)==n4_warpProgram) {
+                position+=StringLength(n4_warpProgram);consumed+=gf_获得子特效字符串数量(n4_warpProgram);
+            } else if(StringSub(program,position,position+13)=="DarkContainer,") {
+                position+=14;consumed+=gf_获得子特效字符串数量("DarkContainer,");
+            } else { n4_adapterError="ordered role/program mismatch";return -1; }
+        }
+        count=gf_获得子特效字符串数量(n5_roleProgram);
+        if(ordinal>consumed && ordinal<=consumed+count) { found=role; }
+        consumed+=count;position+=length;role+=1;
+    }
+    // Explicit non-role suffixes can follow fusion/upgrade hooks. They never
+    // acquire the identity of the last role just because their text follows it.
+    while(position<=StringLength(program)) {
+        if(n4_warpProgram!="" && StringSub(program,position,position+StringLength(n4_warpProgram)-1)==n4_warpProgram) {
+            position+=StringLength(n4_warpProgram);
+        } else if(StringSub(program,position,position+13)=="DarkContainer,") {
+            position+=14;
+        } else { n4_adapterError="unmapped role program suffix";return -1; }
+    }
+    return found;
+}

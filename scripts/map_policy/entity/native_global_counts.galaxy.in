@@ -1,0 +1,40 @@
+bool N5ReadNativeGlobalCounts (int player) {
+    int pack=1;
+    int bit=2;
+    int mask=0;
+    int group=0;
+    int temporary=0;
+    int highest=0;
+    int count;
+    string unitName=gv_本回合孵化的价值最高的单位[player];
+    while(pack<=gv_CardPackNumber) {
+        if(gv_CardPacks[pack].lv_启用) {
+            if(pack>12) { n4_adapterError="entity unsupported card pack";return false; }
+            mask+=bit;
+        }
+        if(pack<=12) { n5_features[325+pack]=N5NormalizeInt(BoolToInt(gv_CardPacks[pack].lv_启用));bit*=2; }
+        pack+=1;
+    }
+    while(pack<=12) { n5_features[325+pack]=0;pack+=1; }
+    if(gv_玩家利用的临时卡牌数量[player]<0 || gv_玩家利用的临时卡牌数量[player]>9) {
+        n4_adapterError="entity temporary group capacity";return false;
+    }
+    while(group<=gv_玩家利用的临时卡牌数量[player]) {
+        count=gv_tempCard[player][group].lv_units;
+        if(count<0 || count>200) { n4_adapterError="entity temporary card capacity";return false; }
+        temporary+=count;group+=1;
+    }
+    if(unitName!="") {
+        highest=DataTableGetInt(true,"N5/source-unit/"+unitName);
+        if(highest<=0) { n4_adapterError="entity unknown highest hatched unit";return false; }
+    }
+    n5_features[10]=N5NormalizeInt(gv_玩家已经存在的回合开始奖励字符串数量[player]);
+    n5_features[11]=N5NormalizeInt(gv_玩家已经存在的回合结束奖励字符串数量[player]);
+    n5_features[12]=N5NormalizeInt(temporary);
+    n5_features[13]=N5NormalizeInt(highest);
+    n5_features[14]=N5NormalizeInt(mask);
+    n5_features[385]=N5NormalizeInt(gv_战争动员单位数量记录[player]);
+    // Explicit unused padding in GPU raw_feature, not missing input defaults.
+    count=313;while(count<326) { n5_features[count]=0;count+=1; }
+    return true;
+}

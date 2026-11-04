@@ -1,0 +1,64 @@
+// Frozen float32 descriptors are rounded to Q24 in the paired Mod. Division
+// is distributed over terms so even 200 units never overflow an int32 sum.
+int[241][32] n5_descriptorWeights;
+int[240] n5_descriptorUnits;
+int n5_descriptorCount;
+int N5RoundRatio (int numerator,int denominator) {
+    int whole=numerator/denominator;
+    int remainder=numerator%denominator;
+    if(AbsI(remainder)*2>denominator || (AbsI(remainder)*2==denominator && whole%2!=0)) {
+        if(remainder<0) { whole-=1; } else { whole+=1; }
+    }
+    return whole;
+}
+int N5DescriptorRaw (int row,int column,int total) {
+    int i=0;
+    int unitIndex;
+    int count;
+    int value;
+    int approximate=0;
+    int quantum=16384;
+    int denominator;
+    int whole=0;
+    int remainder=0;
+    if(total==0) { return 0; }
+    while(i<n5_descriptorCount) {
+        unitIndex=n5_descriptorUnits[i];
+        approximate+=(n5_descriptorWeights[unitIndex][column]/16)*n5_counts[row][unitIndex];i+=1;
+    }
+    // Select the fp16 spacing. Q20 is used only for its exponent; within its
+    // rounding error of a power of two either spacing rounds to that power.
+    while(quantum>1 && AbsI(approximate)<total*(quantum*64)) { quantum/=2; }
+    denominator=total*quantum;
+    i=0;
+    while(i<n5_descriptorCount) {
+        unitIndex=n5_descriptorUnits[i];count=n5_counts[row][unitIndex];value=n5_descriptorWeights[unitIndex][column];
+        whole+=(value/denominator)*count;remainder+=(value%denominator)*count;i+=1;
+    }
+    whole+=remainder/denominator;remainder%=denominator;
+    if(AbsI(remainder)*2>denominator || (AbsI(remainder)*2==denominator && whole%2!=0)) {
+        if(remainder<0) { whole-=1; } else { whole+=1; }
+    }
+    return N5RoundRatio(whole*quantum,4096);
+}
+void N5ReadNativeDescriptors () {
+    int row=0;
+    int unitIndex;
+    int column;
+    int total;
+    while(row<7) {
+        n5_descriptorCount=0;total=0;unitIndex=1;
+        while(unitIndex<241) {
+            if(n5_counts[row][unitIndex]>0) {
+                n5_descriptorUnits[n5_descriptorCount]=unitIndex;n5_descriptorCount+=1;
+                total+=n5_counts[row][unitIndex];
+            }
+            unitIndex+=1;
+        }
+        column=0;
+        while(column<32) {
+            n5_features[1135+row*32+column]=N4FromRaw(N5DescriptorRaw(row,column,total));column+=1;
+        }
+        row+=1;
+    }
+}

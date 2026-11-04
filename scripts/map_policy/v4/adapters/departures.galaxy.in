@@ -1,0 +1,27 @@
+// One successful human departure handoff per match. Native AI remains available.
+bool[17] n4_departed;
+int n4_departureOwner;
+bool N4LobbyAutomatic ();
+
+void N4RecordDeparture (int player) {
+    if(player<1 || player>8 || PlayerType(player)!=c_playerTypeUser
+        || !PlayerGroupHasPlayer(gv_游玩玩家,player)) { return; }
+    // Record only. A combat departure cannot claim a slot or change its frame.
+    n4_departed[player]=true;
+}
+bool N4DepartureEligible (int player) {
+    if(player<1 || player>8 || !n4_departed[player] || !N4LobbyAutomatic()) { return false; }
+    if(!(MaxF(gv_统计ELO[player][gv__排名], gv_统计ELO[player][gv__非排名]) > 10000.0)) { return false; }
+    if(n4_departureOwner!=0 && n4_departureOwner!=player) { return false; }
+    // Shopping follows battle/elimination settlement in this reviewed map.
+    return gv_游戏阶段==ge_游戏阶段_商店阶段 && !gv_游戏结束
+        && PlayerGroupHasPlayer(gv_存活玩家组,player)
+        && gv_玩家的生命值[player]>0 && gv_玩家最终名次[player]==0;
+}
+bool N4ClaimDeparture (int player) {
+    if(!n4_departed[player]) { return PlayerType(player)==c_playerTypeComputer; }
+    if(!N4DepartureEligible(player)) { return false; }
+    // Called only after the full version/hero/schema guard has succeeded.
+    n4_departureOwner=player;
+    return true;
+}

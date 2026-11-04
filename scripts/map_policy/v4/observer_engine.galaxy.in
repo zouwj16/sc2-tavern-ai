@@ -1,0 +1,99 @@
+// Test-only fixture. Never included in a delivery map.
+bank obTestBank;
+int obTestFailures = 0;
+void OBCheck(string name, bool result) {
+    BankValueSetFromInt(obTestBank, "checks", name, BoolToInt(result));
+    if (!result) { obTestFailures += 1; }
+    BankSave(obTestBank);
+}
+bool OBEngineFixture(bool tc, bool ra) {
+    int i;
+    int j;
+    int ticks = 0;
+    int owner = 0;
+    int card = 0;
+    int k;
+    unit display = null;
+    unit combat = null;
+    point expected;
+    point actual;
+    bool handled;
+    if (!ra) { return true; }
+    obTestBank = BankLoad("SC2OBCheck", 9);
+    BankValueSetFromInt(obTestBank,"status","stage",0);
+    BankSave(obTestBank);
+    while (ticks < 2400 && (gv_游戏阶段 != ge_游戏阶段_商店阶段 || gv_禁选时间)) {
+        Wait(0.125, c_timeGame); ticks += 1;
+    }
+    OBCheck("shop-ready", gv_游戏阶段 == ge_游戏阶段_商店阶段 && !gv_禁选时间);
+    OBCheck("ob-member", PlayerGroupHasPlayer(gv_oB玩家,9));
+    OBCheck("not-competitor", !PlayerGroupHasPlayer(gv_游玩玩家,9));
+    OBCheck("not-alive-contestant", !PlayerGroupHasPlayer(gv_存活玩家组,9));
+    for (i=1;i<=8;i+=1) {
+        handled = gf_KeyboradAction(9, c_key1, i, false, false, 0);
+        Wait(0.125,c_timeGame);
+        OBCheck("shop-target-"+IntToString(i), handled && gv_玩家观看的对象[9]==i);
+        expected=gf_获取观战初始镜头位置(9); actual=CameraGetTarget(9);
+        OBCheck("shop-camera-"+IntToString(i), AbsF(PointGetX(actual)-PointGetX(expected))<1.0 && AbsF(PointGetY(actual)-PointGetY(expected))<1.0);
+    }
+    ticks=0;
+    while (display==null && ticks<1600) {
+        for (i=1;i<=8;i+=1) {
+            for (j=1;j<=gv__upper_limit_of_player_cards;j+=1) {
+                if (gv_cards_of_players[i][j].lv_index!=0 && UnitGroupCount(gv_玩家上场卡牌的展示单位组[i][j],c_unitCountAlive)>0) {
+                    for(k=1;k<=UnitGroupCount(gv_玩家上场卡牌的展示单位组[i][j],c_unitCountAll);k+=1) {
+                        combat=UnitGroupUnit(gv_玩家上场卡牌的展示单位组[i][j],k);
+                        if (UnitIsAlive(combat) && StringSub(UnitGetType(combat),1,9)!="invisible" && UnitGetCustomValue(combat,47)==0.0) {
+                            display=combat;owner=i;card=j;break;
+                        }
+                    }
+                    if(display!=null) {break;}
+                }
+            }
+            if (display!=null) { break; }
+        }
+        if (display==null) { Wait(0.125,c_timeGame); ticks+=1; }
+    }
+    OBCheck("board-unit-found",display!=null);
+    if (display!=null) {
+        gf_KeyboradAction(9,c_key1,owner,false,false,0);
+        UnitSelect(display,9,true);
+        Wait(0.5,c_timeGame);
+        BankValueSetFromString(obTestBank,"diagnostics","card-unit",UnitGetType(display));
+        BankValueSetFromInt(obTestBank,"diagnostics","card-phase",gv_游戏阶段);
+        BankValueSetFromInt(obTestBank,"diagnostics","card-target",gv_玩家观看的对象[9]);
+        BankValueSetFromInt(obTestBank,"diagnostics","card-owner",owner);
+        BankValueSetFromInt(obTestBank,"diagnostics","card-selected",gv_玩家已选择的卡牌[9]);
+        BankValueSetFromInt(obTestBank,"diagnostics","card-expected",card);
+        OBCheck("native-card-selection",gv_玩家已选择的卡牌[9]==card);
+        OBCheck("card-dialog-visible",DialogIsVisible(gv_卡牌对话框[9],9));
+    }
+    // Let the native first-combat transition create the battlefield regions.
+    ticks=0;
+    while(ticks<2400 && gv_游戏阶段!=ge_游戏阶段_战斗阶段) {
+        Wait(0.125,c_timeGame);ticks+=1;
+    }
+    Wait(0.25,c_timeGame);
+    OBCheck("native-combat-ready",gv_游戏阶段==ge_游戏阶段_战斗阶段);
+    for (i=1;i<=8;i+=1) {
+        handled=gf_KeyboradAction(9,c_key1,i,false,false,0);
+        Wait(0.125,c_timeGame);
+        expected=RegionGetCenter(gf_获取玩家战斗区域(i));actual=CameraGetTarget(9);
+        BankValueSetFromPoint(obTestBank,"diagnostics","combat-actual-"+IntToString(i),actual);
+        BankValueSetFromPoint(obTestBank,"diagnostics","combat-expected-"+IntToString(i),expected);
+        OBCheck("combat-target-"+IntToString(i),handled && gv_玩家观看的对象[9]==i);
+        OBCheck("combat-camera-"+IntToString(i),AbsF(PointGetX(actual)-PointGetX(expected))<1.0 && AbsF(PointGetY(actual)-PointGetY(expected))<1.0);
+    }
+    libNtve_gf_CreateUnitsWithDefaultFacing(1,"Marine",c_unitCreateIgnorePlacement,1,CameraGetTarget(9));
+    combat=UnitLastCreated();
+    UnitSetCustomValue(combat,gv__单位原玩家索引自定义值索引,1.0);
+    UnitSetCustomValue(combat,gv__反甲自定义值索引,1.0);
+    UnitClearSelection(9);
+    UnitSelect(combat,9,true);
+    Wait(0.5,c_timeGame);
+    OBCheck("native-combat-upgrade-display",UnitHasBehavior2(combat,"ThornArmor"));
+    BankValueSetFromInt(obTestBank,"status","stage",6);
+    if (obTestFailures>0) { BankValueSetFromString(obTestBank,"status","error",IntToString(obTestFailures)+" observer checks failed"); }
+    BankSave(obTestBank);
+    return true;
+}

@@ -1,0 +1,57 @@
+int[17] n4_greedySerial;
+void N4RememberGreedy (int player, int payload) {
+    n4_greedySerial[player]+=1;
+    DataTableSetInt(true,"N4/greedy-order/"+IntToString(payload),n4_greedySerial[player]);
+}
+string N4Slice (string value, string first, string last) {
+    return StringSub(value,StringFind(value,first,c_stringCase)+StringLength(first),StringFind(value,last,c_stringCase)-1);
+}
+bool N4RewardContext (int player) {
+    int timing=0;
+    int i;
+    int count;
+    int index;
+    int kind;
+    int payload;
+    int model;
+    int serial;
+    int origin;
+    string value;
+    string program;
+    string operation;
+    string name;
+    while(timing<2) {
+        count=gv_玩家已经存在的回合开始奖励字符串数量[player];
+        if(timing==1) { count=gv_玩家已经存在的回合结束奖励字符串数量[player]; }
+        if(count<0 || count>40) { n4_adapterError="reward queue capacity"; return false; }
+        i=1;
+        while(i<=count) {
+            if(timing==0) { index=gv_玩家的回合开始奖励字符串通用池子索引[player][i]; }
+            else { index=gv_玩家的回合结束奖励字符串通用池子索引[player][i]; }
+            if(index<1 || index>2000) { n4_adapterError="reward pool reference"; return false; }
+            value=gv_字符串通用池子[index];
+            if(timing==0) { program=N4Slice(value,"[ST]","[ST2]"); N4Append(TOKEN("timing:start"),1.0,11); }
+            else { program=N4Slice(value,"[ET]","[ET2]"); N4Append(TOKEN("timing:end"),1.0,11); }
+            origin=StringToInt(N4Slice(value,"[P1]","[P2]"));
+            operation=gf_子特效字符串的第n个关键词(program,5);
+            name=gf_子特效字符串的关键词第n个内部(operation,2);
+            kind=DataTableGetInt(true,"N4/reward/"+name);
+            if(kind<=0) { n4_adapterError="unknown delayed reward semantics"; return false; }
+            N4Append(kind,1.0,6); N4Append(TOKEN("meta:origin"),IntToFixed(origin),8);
+            if(kind==TOKEN("reward:greedy")) {
+                payload=StringToInt(gf_子特效字符串的关键词第n个内部(operation,4));
+                if(payload<1 || payload>2000) { n4_adapterError="reward payload reference"; return false; }
+                value=gv_字符串通用池子[payload];
+                model=N4ModelTemplate(N4Between(value,"[","]"));
+                serial=DataTableGetInt(true,"N4/greedy-order/"+IntToString(payload));
+                if(model<=0 || serial<=0) { n4_adapterError="unknown delayed card/order"; return false; }
+                N4Append(N4TemplateToken(model),1.0,3);
+                N4Append(TOKEN("reward:remaining"),IntToFixed(N4Between(value,"(",")")),9);
+                N4Append(TOKEN("reward:order"),IntToFixed(serial),9);
+            }
+            N4Append(TOKEN("reward:end"),1.0,6); i+=1;
+        }
+        timing+=1;
+    }
+    return true;
+}

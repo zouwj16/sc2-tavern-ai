@@ -1,0 +1,43 @@
+bool N5TargetSlotAllowed (int player,int slot,int kind,int origin) {
+    if(slot==origin || gv_cards_of_players[player][slot].lv_index==0
+        || gv_应用效果按钮[player][slot]==c_invalidDialogControlId) { return false; }
+    if(kind==12) {
+        // The same nonhero/nonmassive selector used by the native sale callback.
+        return gf_E58DA1E7898CE58685E4BBB7E580BCE69C80E9AB98E79A84E69F90E4B8AAE99D9EE88BB1E99B84E58D95E4BD8DE7B1BBE59E8B(player,slot,false,c_unitAttributeBiological,true,c_unitAttributeMassive)!=null;
+    }
+    return true;
+}
+
+// Raw target fields: kind, origin, allowed-slot bits, gold, queued count.
+// The GPU excludes the active request from target_count.
+bool N5ReadNativeTarget (int player) {
+    int kind=0;
+    int origin=0;
+    int slots=0;
+    int gold=0;
+    int queued=gv_应用效果触发器数量[player];
+    int slot=1;
+    int bit=2;
+    bool archon=N5NativeHeroId(player)==49 && n4_heroStage[player]==16;
+    if(queued<0 || queued>50) { n4_adapterError="entity target queue bounds";return false; }
+    if(gv_应用效果中[player] && !archon) {
+        kind=N5TargetKind(gv_应用效果触发器[player]);
+        origin=gv_效果发起卡[player];
+        gold=n4_targetGold[player][0];
+        if(kind==12) { gold=BoolToInt(gf_卡牌具有三连效果(player,origin)); }
+        if(kind<1 || origin<0 || origin>7 || gold<0 || gold>1) {
+            n4_adapterError="entity target identity";return false;
+        }
+        while(slot<=7) {
+            if(N5TargetSlotAllowed(player,slot,kind,origin)) { slots+=bit; }
+            bit*=2;slot+=1;
+        }
+        if(slots==0 && kind!=12) { n4_adapterError="entity target without legal slot";return false; }
+    }
+    n5_features[5]=N5NormalizeInt(kind);
+    n5_features[6]=N5NormalizeInt(origin);
+    n5_features[7]=N5NormalizeInt(slots);
+    n5_features[384]=N5NormalizeInt(gold);
+    n5_features[386]=N5NormalizeInt(queued);
+    return true;
+}

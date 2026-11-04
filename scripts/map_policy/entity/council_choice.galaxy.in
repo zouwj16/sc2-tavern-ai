@@ -1,0 +1,14 @@
+void N5TagCouncilFollowup (int player,int slot) {
+    int choice=gv_最新创建的选择对话框索引[player];
+    int role=-1;
+    string previous=n4_roles;
+    if(choice<1 || choice>30) { return; }
+    // complete_variant resets mode d to role 0; mode dd updates or appends
+    // the final Council role. Resolve AFTER that native mutation.
+    if(slot>=1 && slot<=7 && gv_cards_of_players[player][slot].lv_index!=0
+        && N4DecodeCard(player,gv_cards_of_players[player][slot]) && N5ReadRoles()) {
+        if(n5_roleCount>0 && n5_roleIds[n5_roleCount-1]==146) { role=n5_roleCount-1; }
+    }
+    n4_roles=previous;
+    DataTableSetInt(true,"N4/choice-role/"+IntToString(player)+"/"+IntToString(choice),role);
+}

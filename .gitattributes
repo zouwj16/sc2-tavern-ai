@@ -1,0 +1,9 @@
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.png binary
+*.jpg binary
+*.pt binary
+
+# Bundled rule data is checked against .sha256 files; keep its exact bytes.
+sc2shop/native/data/** -text -whitespace
+*.tga binary

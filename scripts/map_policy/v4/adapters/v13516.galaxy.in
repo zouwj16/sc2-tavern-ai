@@ -1,0 +1,468 @@
+int[301] n4_modelTemplate;
+int[301] n4_actualTemplate;
+int[301] n4_effectToken;
+int n4_cursor;
+bool n4_snapshotValid;
+bool n4_testParticipant = false;
+bool n4_testAllHeroes = false;
+int n4_testHeroStart = -1;
+bool[17] n4_offeredSupported;
+int N4ModelTemplate (int actual);
+void N4Append (int token, fixed count, int kind);
+int N4FindRoleIndex (int player, int slot, int role);
+bool N4OriginGold (int player, int slot);
+HERO_RUNTIME
+CHOICE_RUNTIME
+TARGET_RUNTIME
+SEMANTICS_RUNTIME
+REWARDS_RUNTIME
+
+int N4PreferredHero (int player, int original) {
+    int i = 1;
+    int offered;
+    int hero;
+    int rank;
+    int bestRank = 9999;
+    int best = original;
+    if(!N4AutoLobbyAllowed()) { return original; }
+    if(PlayerType(player)!=c_playerTypeComputer && !(n4_testParticipant && player==1)) { return original; }
+    if(n4_testHeroStart>=0) {
+        n4_offeredSupported[player]=true;
+        hero=DataTableGetInt(true,"N4/test-hero/"+IntToString((n4_testHeroStart+player-1)%44));
+        while(i<=gv_已设计角色数量) {
+            if(DataTableGetInt(true,"N4/hero/"+IntToString(gv_所有已设计的玩家角色[i].lv_角色id))==hero) { return i; }
+            i+=1;
+        }
+        return original;
+    }
+    while (i <= gv_每个玩家可选角色数) {
+        offered = gv_玩家的角色选项值[player][i];
+        if (offered > 0) {
+            hero = gv_所有已设计的玩家角色[offered].lv_角色id;
+            rank = DataTableGetInt(true,"N4/rank/"+IntToString(hero));
+            if (rank > 0 && DataTableGetBool(true,"N4/enabled/"+IntToString(hero)) && rank < bestRank) { best = offered; bestRank = rank; }
+        }
+        i += 1;
+    }
+    n4_offeredSupported[player]=bestRank<9999;
+    return best;
+}
+
+void N4RecordTemplate (int actual, int model) {
+    if (actual > 0 && actual < 301 && model > 0 && model < 301) {
+        if (n4_actualTemplate[model] != 0 && n4_actualTemplate[model] != actual) { return; }
+        n4_modelTemplate[actual] = model; n4_actualTemplate[model] = actual;
+        N4RegisterProgram(model,gv_所有卡牌模板[actual].lv_specialString);
+    }
+}
+int N4ModelTemplate (int actual) {
+    if (actual <= 0 || actual >= 301) { return 0; }
+    return n4_modelTemplate[actual];
+}
+int N4VersionRound () { return gv_回合数; }
+bool N4VersionShopping (int player) {
+    return player >= 1 && player <= gv__玩家数量 && gv_游戏阶段 == ge_游戏阶段_商店阶段 && gv_canShopInteract
+        && !gv_玩家已准备[player] && PlayerGroupHasPlayer(gv_存活玩家组,player);
+}
+bool N4VersionCanSchedule (int player) {
+    int i = 13;
+    int hero;
+    if (!N4AutoLobbyAllowed()) { n4_reason[player]="requires multiplayer automatic mode"; return false; }
+    // Native AI starts before shop interactions open. Claim compatible seats
+    // now; snapshots and commits must still wait for N4VersionShopping.
+    if (player<1 || player>gv__玩家数量 || gv_游戏阶段!=ge_游戏阶段_商店阶段
+        || !PlayerGroupHasPlayer(gv_存活玩家组,player)) { return false; }
+    if (gv_回合数 < 1) { n4_reason[player] = "before first shopping round"; return false; }
+    if (PlayerType(player) != c_playerTypeComputer && !N4DepartureEligible(player) && !(n4_testParticipant && player == 1)) { return false; }
+    if (!n4_testObservation && !n4_offeredSupported[player] && !N4DepartureEligible(player)) { n4_reason[player]="no supported offered hero"; return false; }
+    if (gv_heroCountOfEachPlayer[player] != 1) { n4_reason[player] = "unsupported hero count"; return false; }
+    hero = gf_playerToHeroId(player,1);
+    if (DataTableGetInt(true,"N4/hero/"+IntToString(hero)) == 0) { n4_reason[player] = "hero mechanism/state not certified"; return false; }
+    if (!n4_testAllHeroes && !DataTableGetBool(true,"N4/enabled/"+IntToString(hero))) { n4_reason[player]="hero action parity pending"; return false; }
+    while (i <= gv_CardPackNumber) { if (gv_CardPacks[i].lv_启用) { n4_reason[player] = "unsupported card pack"; return false; } i += 1; }
+    return true;
+}
+bool N4VersionEligible (int player) {
+    return N4VersionShopping(player) && N4VersionCanSchedule(player);
+}
+bool N4UnmergedKerrigan (int player, int slot) {
+    return slot>=1 && slot<=7 && N4ModelTemplate(gv_cards_of_players[player][slot].lv_index)==76
+        && gv_cards_of_players[player][slot].lv_Identify2!=QUEEN_SUBTYPE;
+}
+bool N4KerriganDeploymentAllowed (int player, int slot) {
+    int[8] layout;
+    int i=1;
+    int empty=0;
+    int occupied=0;
+    bool partner=false;
+    if(!gv_定点部署中[player] || N4ModelTemplate(gv_部署卡牌模板索引[player])!=76) { return true; }
+    while(i<=7) {
+        if(gv_cards_of_players[player][i].lv_index!=0) { layout[i]=i; occupied+=1; }
+        partner=partner || N4UnmergedKerrigan(player,i);
+        i+=1;
+    }
+    if(!partner) { return true; }
+    if(occupied==7) {
+        // Match the training exit: retain the first original position button.
+        i=1;
+        while(i<=7) {
+            if(gv_选择场上位置按钮设定[player][i]>0) { return slot==i; }
+            i+=1;
+        }
+        return false;
+    }
+    if(layout[slot]!=0) {
+        i=slot;
+        while(i<=7 && empty==0) { if(layout[i]==0) { empty=i; } i+=1; }
+        if(empty!=0) {
+            i=empty;
+            while(i>slot) { layout[i]=layout[i-1]; i-=1; }
+        }
+        else {
+            i=slot;
+            while(empty==0) { if(layout[i]==0) { empty=i; } i-=1; }
+            i=empty;
+            while(i<slot) { layout[i]=layout[i+1]; i+=1; }
+        }
+    }
+    return (slot>1 && N4UnmergedKerrigan(player,layout[slot-1]))
+        || (slot<7 && N4UnmergedKerrigan(player,layout[slot+1]));
+}
+bool N4SaleAllowed (int player, int slot) {
+    if(slot<1 || slot>7 || gv_cards_of_players[player][slot].lv_index==0
+        || gv_cards_of_players[player][slot].lv_evolved2) { return false; }
+    if(!N4DecodeCard(player,gv_cards_of_players[player][slot])) { return false; }
+    return n4_behavior!=TOKEN("behavior:factory");
+}
+void N4Append (int token, fixed count, int kind) {
+    if (n4_cursor >= 16384 || token < 0 || token >= 4144 || (token==0 && count!=0.0)) { n4_snapshotValid = false; n4_adapterError = "sequence capacity or token"; return; }
+    n4_sequences[n4_cursor][0] = IntToFixed(token); n4_sequences[n4_cursor][1] = count; n4_sequences[n4_cursor][2] = IntToFixed(kind); n4_cursor += 1;
+}
+bool N4Card (int player, int row, structref<gs_CardObject> card, int boardSlot) {
+    int model = N4ModelTemplate(card.lv_index);
+    int i;
+    int token;
+    int power = 0;
+    int start = n4_cursor;
+    if(card.lv_index<0 && card.lv_index>=-3) { model=301-card.lv_index; }
+    if(model<=0 || model>304) { n4_adapterError="unknown card id="+IntToString(card.lv_index); return false; }
+    if (card.lv_units < 0 || card.lv_units > 200 || card.lv_effects < 0 || card.lv_effects > 10) { n4_adapterError = "card capacity"; return false; }
+    if(!N4DecodeCard(player,card)) { return false; }
+    n4_cards[row][58]=N4LogInt(BoolToInt(n4_guard));
+    n4_ids[row] = model; n4_cards[row][2] = N4LogInt(1);
+    n4_cards[row][3] = N4LogInt(card.lv_star); n4_cards[row][4] = N4LogInt(card.lv_effects); n4_cards[row][5] = N4LogInt(card.lv_units);
+    n4_cards[row][6] = N4LogInt(BoolToInt(card.lv_evolved)); n4_cards[row][7] = N4LogInt(BoolToInt(card.lv_evolved2));
+    n4_cards[row][8] = N4LogInt(BoolToInt(card.lv_evolved3)); n4_cards[row][9] = N4LogInt(BoolToInt(card.lv_unitType3));
+    n4_cards[row][10] = N4LogInt(card.lv_customValue2); n4_cards[row][11] = N4LogInt(card.lv_customValue3);
+    n4_cards[row][12] = N4LogInt(card.lv_customValue4); n4_cards[row][13] = N4LogInt(card.lv_customValue5); n4_cards[row][14] = N4LogInt(card.lv_customValue6);
+    n4_cards[row][15] = N4LogInt(BoolToInt(card.lv_units2));
+    i = 0; while (i < 21) { n4_cards[row][16+i] = N4LogInt(card.lv_customValue1[i]); i += 1; }
+    i = 1;
+    while (i <= card.lv_units) {
+        token = DataTableGetInt(true,"N4/unit/"+card.lv_unitType[i]);
+        if (token <= 0) { n4_adapterError = "unknown unit"; return false; }
+        if (!card.lv_unitType2[i]) { power += DataTableGetInt(true,"N4/value/"+card.lv_unitType[i]); }
+        if (n4_cursor > start && n4_sequences[n4_cursor-1][0] == IntToFixed(token) && n4_sequences[n4_cursor-1][2] == IntToFixed(BoolToInt(card.lv_unitType2[i]))) { n4_sequences[n4_cursor-1][1] += 1.0; }
+        else { N4Append(token,1.0,BoolToInt(card.lv_unitType2[i])); }
+        i += 1;
+    }
+    n4_cards[row][37] = N4LogInt(power);
+    i = 1;
+    while (i <= card.lv_effects) {
+        token = N4UpgradeToken(card.lv_effect[i]);
+        if (token == 0) { n4_adapterError = "unknown upgrade"; return false; }
+        N4Append(token,1.0,2); i += 1;
+    }
+    N4AppendRules();
+    CATEGORY_QUERIES
+    return n4_snapshotValid;
+}
+int N4Quote (int player, int slot, bool triple) {
+    int price = gv_玩家目前卡牌价格不包括三连每次购买完之后就恢复为3[player];
+    if (triple) { price = gv_玩家目前三连价格每次购买完之后就恢复为3[player]; }
+    if (n4_heroes[0] == HERO_REAPER && gf_卡牌模板拥有某个子特效字符串(gv_card_templates_of_players_in_shop[player][slot],gv__定点部署)) { price -= 1; }
+    if (n4_heroes[0] == HERO_ADEPT && !gv_角色技能已禁用[player][1]) { price -= 2; }
+    if(n4_heroes[0]==HERO_LIBERATOR) { if(gf_playerToHeroId(player,1)==ge_角色id_解放者防卫模式) { price-=1; } else { price+=1; } }
+    if(n4_heroes[0]==HERO_VIPER && gv_飞蛇上次生效回合[player]<gv_回合数 && !gv_购买过的卡牌模板[player][gv_card_templates_of_players_in_shop[player][slot]]) { price-=1; }
+    return MaxI(0,price);
+}
+bool N4SnapshotBounds (int player) {
+    int i=1;
+    int actual;
+    if(gv_玩家利用的临时卡牌数量[player]<0 || gv_玩家利用的临时卡牌数量[player]>9) { n4_adapterError="temporary group capacity"; return false; }
+    if(gv_战争动员单位数量记录[player]<0 || gv_战争动员单位数量记录[player]>400) { n4_adapterError="transfer unit capacity"; return false; }
+    if(gv_选择对话框有效索引列表长度[player]<0 || gv_选择对话框有效索引列表长度[player]>30) { n4_adapterError="choice queue capacity"; return false; }
+    if(n4_heroStage[player]<0 || n4_heroStage[player]>13 || n4_heroSource[player]<0 || n4_heroSource[player]>7) { n4_adapterError="hero target capacity"; return false; }
+    while(i<=7) {
+        if(gv_cards_of_players[player][i].lv_units<0 || gv_cards_of_players[player][i].lv_units>200 || gv_cards_of_players[player][i].lv_effects<0 || gv_cards_of_players[player][i].lv_effects>10) { n4_adapterError="board card capacity"; return false; }
+        i+=1;
+    }
+    i=0;
+    while(i<=gv_玩家利用的临时卡牌数量[player]) {
+        if(gv_tempCard[player][i].lv_units<0 || gv_tempCard[player][i].lv_units>200) { n4_adapterError="temporary card capacity"; return false; }
+        i+=1;
+    }
+    i=1;
+    while(i<=14) {
+        actual=gv_card_templates_of_players_in_shop[player][i];
+        if(actual<0 || actual>300) { n4_adapterError="shop template capacity"; return false; }
+        i+=1;
+    }
+    return true;
+}
+bool N4ReadSnapshot (int player) {
+    int row;
+    int i;
+    int j;
+    int slot;
+    int actual;
+    int model;
+    int value;
+    int board = 0;
+    int reserve = 0;
+    int shop = 0;
+    int power = 0;
+    int race;
+    bool triple;
+    bool occupied;
+    n4_adapterError = "";
+    if (!N4VersionEligible(player)) { n4_adapterError = "identity/version eligibility changed: "+n4_reason[player]; return false; }
+    if(!N4SnapshotBounds(player)) { return false; }
+    n4_heroes[0] = DataTableGetInt(true,"N4/hero/"+IntToString(gf_playerToHeroId(player,1)));
+    N4ReadHero(player);
+    if(!N4ReadChoice(player)) { return false; }
+    n4_pending = n4_heroStage[player]>0 || gv_选择场上位置中[player] || gv_应用效果中[player] || n4_choice>0;
+    n4_cursor = 0; n4_snapshotValid = true; n4_offsets[0] = 0;
+    if(gv_选择场上位置中[player] && n4_heroStage[player]!=4) { N4Append(T_PHASE_SELECTION,1.0,10); }
+    else if(gv_应用效果中[player]) { N4Append(T_PHASE_TARGET,1.0,10); }
+    else if(n4_choice>0) { N4Append(TOKEN_PHASE_CHOICE,1.0,10); }
+    else { N4Append(T_PHASE_SHOP,1.0,10); }
+    N4ChoiceContext(player);
+    if(!N4TargetContext(player)) { return false; }
+    if(!N4RewardContext(player)) { return false; }
+    if(n4_reserved[player][3]>0) { N4Append(T_RESERVED3,1.0,12); N4Append(N4TemplateToken(n4_reserved[player][3]),1.0,3); }
+    if(n4_reserved[player][5]>0) { N4Append(T_RESERVED5,1.0,12); N4Append(N4TemplateToken(n4_reserved[player][5]),1.0,3); }
+    race = gv_奖励触发器_死亡之握已经记录的卡牌种族[player];
+    if (race < 0 || race > 3) { n4_adapterError = "unknown remembered race"; return false; }
+    N4Append(T_MEMORY_RACE,1.0,12); N4Append(N4RaceToken(race),1.0,12);
+    N4TransferContext(player);
+    CONTEXT_QUERIES
+    if(n4_choice>0 && (n4_choiceKind==TOKEN_CHOICE_JUKEBOX_RACE || n4_choiceKind==TOKEN_CHOICE_JUKEBOX_CARD)) {
+        N4Append(TOKEN_MENU_TIER,IntToFixed(n4_jukeboxTier),12);
+        if(n4_choiceKind==TOKEN_CHOICE_JUKEBOX_CARD) { N4Append(TOKEN_MENU_RACE,IntToFixed(n4_jukeboxRace),12); }
+    }
+    if(n4_heroes[0]==HERO_VIPER) {
+        N4Append(T_HERO_PURCHASED,1.0,12);
+        model=1; while(model<301) { actual=n4_actualTemplate[model]; if(actual>0 && gv_购买过的卡牌模板[player][actual]) { N4Append(N4TemplateToken(model),1.0,12); } model+=1; }
+        N4Append(T_MEMORY_END,1.0,12);
+    }
+    if(!N4TemporaryContext(player,n4_heroes[0]==HERO_DISRUPTOR)) { return false; }
+    row = 0;
+    while (row < 53) {
+        n4_offsets[row+1] = n4_cursor;
+        i = 0; while (i < 88) { n4_cards[row][i] = 0.0; i += 1; }
+        n4_ids[row] = 0; n4_links[row] = 0; n4_present[row] = false;
+        if (row < 8) { value = 0; slot = row+1; }
+        else if (row < 14) { value = 1; slot = row-7; }
+        else if (row < 21) { value = 2; slot = row-13; }
+        else { value = 3; slot = row-20; }
+        n4_cards[row][0] = N4LogInt(value); n4_cards[row][1] = N4LogInt(slot);
+        actual = 0;
+        if (value < 2) {
+            actual = gv_card_templates_of_players_in_shop[player][row+1];
+            if (actual != 0) {
+                if (actual <= 0 || actual >= 301) { n4_adapterError = "unknown shop template"; return false; }
+                if (!N4Card(player,row,gv_所有卡牌模板[actual],0)) { return false; }
+                if (row < 8) { shop += 1; n4_cards[row][86] = N4LogInt(N4Quote(player,slot,false)); n4_cards[row][87] = N4LogInt(N4Quote(player,slot,true)); }
+                else { reserve += 1; }
+            }
+            n4_cards[row][54] = N4LogInt(BoolToInt(gv_玩家已选择的陈列商品[player] == row+1));
+            n4_cards[row][55] = N4LogInt(BoolToInt(gv_选择场上位置中[player] && gv_定点部署中[player] && gv_当前定点部署的商店位置索引[player]==row+1));
+            n4_cards[row][56] = N4LogInt(BoolToInt(gv_陈列的商品的卡牌的ID记录[player][row+1] != 0 && gv_陈列的商品的卡牌的ID记录[player][row+1] == gv_定点部署id核实[player]));
+            if (n4_cards[row][54] != 0.0 || n4_cards[row][56] != 0.0) { n4_present[row] = true; }
+        }
+        else if (value == 2) {
+            actual = gv_cards_of_players[player][slot].lv_index;
+            if (actual != 0) {
+                if (!N4Card(player,row,gv_cards_of_players[player][slot],slot)) { return false; }
+                board += 1;
+                i = 1; while (i <= gv_cards_of_players[player][slot].lv_units) { if (!gv_cards_of_players[player][slot].lv_unitType2[i]) { power += DataTableGetInt(true,"N4/value/"+gv_cards_of_players[player][slot].lv_unitType[i]); } i += 1; }
+            }
+            BOARD_QUERIES
+            n4_cards[row][59]=N4LogInt(BoolToInt(n4_heroSource[player]==slot));
+            n4_cards[row][60]=N4LogInt(BoolToInt(N4HeroTarget(player,n4_heroStage[player],slot)));
+            i = 45; while (i < 54) { if (n4_cards[row][i] != 0.0) { n4_present[row] = true; } i += 1; }
+            value=gv_泽拉图记录卡牌模板[player][slot];
+            if(value!=0) { model=N4ModelTemplate(value); if(model<=0) { n4_adapterError="unknown recorded template"; return false; } N4Append(T_RECORDED_TEMPLATE,1.0,12); N4Append(N4TemplateToken(model),1.0,3); n4_present[row]=true; }
+            if(n4_cards[row][59]!=0.0 || n4_cards[row][60]!=0.0) { n4_present[row]=true; }
+            if(n4_targetToken>0 && n4_targetOrigin>0 && actual!=0) { n4_links[row]=14+n4_targetOrigin; }
+        }
+        else if(value==3 && n4_choice>0 && slot<=n4_choiceCount) {
+            i=gv_所有选择对话框[player][n4_choice].lv_所有选项[N4ChoiceEntry(slot)].lv_类型;
+            if(i==1 || i==2) {
+                actual=gv_所有选择对话框[player][n4_choice].lv_所有选项[N4ChoiceEntry(slot)].lv_值;
+                if(actual<=0 || actual>=301 || !N4Card(player,row,gv_所有卡牌模板[actual],0)) { return false; }
+            }
+            if(!N4Option(player,row,N4ChoiceEntry(slot))) { return false; }
+            n4_present[row]=true;
+        }
+        if (actual > 0 && actual < 301) {
+            n4_cards[row][44] = N4LogInt(N4StandardPoolCount(N4ModelTemplate(actual)));
+            n4_cards[row][57] = N4LogInt(BoolToInt(gv_纳鲁德摧毁记录[player][actual]));
+        }
+        if (actual != 0) { n4_present[row] = true; }
+        if (n4_cursor == n4_offsets[row+1]) { N4Append(0,0.0,0); }
+        row += 1;
+    }
+    n4_offsets[54] = n4_cursor;
+    i = 0; value = 0;
+    while (i < 301) {
+        actual = N4StandardPoolCount(i); n4_pool[i] = IntToFixed(actual); value += actual;
+        i += 1;
+    }
+    GLOBAL_QUERIES
+    n4_global[0] = N4LogInt(gv_回合数); n4_global[1] = N4LogInt(n4_steps[player]);
+    n4_global[2] = N4SignedLog(IntToFixed(power/10000)+IntToFixed(power%10000)/10000.0);
+    n4_global[57] = N4LogInt(n4_turnActions[player]); n4_global[58] = N4LogInt(100); n4_global[59] = N4LogInt(MaxI(0,100-n4_turnActions[player]));
+    n4_global[60] = N4LogInt(gv_选择对话框有效索引列表长度[player]); n4_global[61] = N4LogInt(n4_targetCount); n4_global[62] = N4LogInt(value); n4_global[63] = N4LogInt(gv_战争动员单位数量记录[player]); n4_global[64] = N4LogInt(n4_temporaryCount);
+    row = 0; while (row < 4) { n4_heroes[row] = 0; i = 0; while (i < 46) { n4_heroFeatures[row][i] = 0.0; i += 1; } row += 1; }
+    n4_heroes[0] = DataTableGetInt(true,"N4/hero/"+IntToString(gf_playerToHeroId(player,1)));
+    N4ReadHero(player);
+    i = 0; while (i < 88) { n4_mask[i] = false; i += 1; }
+    if(n4_heroStage[player]>0) {
+        slot=1; while(slot<=7) { n4_mask[33+slot]=N4HeroTarget(player,n4_heroStage[player],slot); slot+=1; }
+        return n4_snapshotValid;
+    }
+    if(gv_选择场上位置中[player]) {
+        slot=1; while(slot<=7) { n4_mask[33+slot]=gv_选择场上位置按钮设定[player][slot]>0 && N4KerriganDeploymentAllowed(player,slot); slot+=1; }
+        return n4_snapshotValid;
+    }
+    if(gv_应用效果中[player]) {
+        slot=1; while(slot<=7) { n4_mask[33+slot]=N4TargetAllowed(player,slot); slot+=1; }
+        n4_mask[85]=true;
+        return n4_snapshotValid;
+    }
+    if(n4_choice>0) {
+        i=1; while(i<=n4_choiceCount) { n4_mask[52+i]=N4ChoiceAllowed(player,N4ChoiceEntry(i)); i+=1; }
+        n4_mask[85]=n4_choiceFooter>0;
+        if(n4_choiceFooter==TOKEN_FOOTER_EVOLUTION) { N4MaskEvolution(player); n4_mask[85]=gv_本回合进化腔免费刷新次数[player]>0 || gv_玩家的晶体矿数[player]>0; }
+        return n4_snapshotValid;
+    }
+    n4_mask[0] = true;
+    if (n4_turnActions[player] >= 100 || (FREEZE_END && gv_陈列商品被锁定[player])) { return n4_snapshotValid; }
+    if (!gv_阻止玩家刷新[player] && (gv_玩家免费刷新次数[player] > 0 || gv_玩家的晶体矿数[player] >= gv_玩家主动刷新陈列商品需要晶体矿数[player])) { n4_mask[1] = true; }
+    if (gv_本次升级酒馆等级可进行[player] && gv_玩家的酒馆等级[player] < 6 && gv_玩家的晶体矿数[player] >= gv_玩家的升级费用[player]) { n4_mask[2] = true; }
+    n4_mask[3] = !FREEZE_END || (gv_回合数 != 15 && shop > 0);
+    n4_mask[86] = n4_heroFeatures[0][0] > 0.0;
+    slot = 1;
+    while (slot <= 7) {
+        if (gv_cards_of_players[player][slot].lv_index != 0) {
+            n4_mask[19+slot] = N4SaleAllowed(player,slot);
+            n4_mask[26+slot] = gv_玩家的瓦斯数[player] >= gv_玩家升级需要的瓦斯数[player] && gv_cards_of_players[player][slot].lv_effects < gv_卡牌的升级数量的当前上限[player];
+        }
+        slot += 1;
+    }
+    slot = 1;
+    while (slot <= 8) {
+        actual = gv_card_templates_of_players_in_shop[player][slot];
+        if (actual > 0) {
+            triple = gf_卡牌模板能否够凑成三连(player,actual);
+            n4_mask[3+slot] = gv_所有卡牌模板[actual].lv_Identify != ge_卡牌识别符_支援牌 && (board < 7 || (gv_所有卡牌模板[actual].lv_Identify == ge_卡牌识别符_辅助卡 && board > 0) || triple) && (triple || !gv_阻止购买卡牌[player]) && gv_玩家的晶体矿数[player] >= N4Quote(player,slot,triple);
+            if(AUXILIARY_MASK && board==0 && gv_所有卡牌模板[actual].lv_Identify==ge_卡牌识别符_辅助卡) { n4_mask[3+slot]=false; }
+            n4_mask[11+slot] = reserve < 6 && !gv_阻止购买卡牌[player] && gv_玩家的晶体矿数[player] >= N4Quote(player,slot,false);
+        }
+        slot += 1;
+    }
+    slot = 1;
+    while (slot <= 6) {
+        actual = gv_card_templates_of_players_in_shop[player][slot+8];
+        if (actual > 0) {
+            n4_mask[46+slot] = true;
+            n4_mask[40+slot] = gv_所有卡牌模板[actual].lv_Identify != ge_卡牌识别符_支援牌 && (board < 7 || (gv_所有卡牌模板[actual].lv_Identify == ge_卡牌识别符_辅助卡 && board > 0) || gf_卡牌模板能否够凑成三连(player,actual));
+            if(AUXILIARY_MASK && board==0 && gv_所有卡牌模板[actual].lv_Identify==ge_卡牌识别符_辅助卡) { n4_mask[40+slot]=false; }
+        }
+        slot += 1;
+    }
+    return n4_snapshotValid;
+}
+
+bool N4TryCommit (int player, int action) {
+    int index;
+    if (action < 0 || action >= 88 || !n4_mask[action] || !N4VersionShopping(player)) { return false; }
+    index = n4_index[action];
+    N4CursorAction(player,action,n4_heroStage[player],n4_choiceKind);
+    if (action == 0) { gv_玩家已准备[player] = true; gf_刷新准备未准备显示效果(player,true); }
+    else if (action == 1) { gf_尝试主动刷新商品(player); }
+    else if (action == 2) { gf_尝试升级酒馆等级(player); }
+    else if (action == 3) { gv_陈列商品被锁定[player] = !gv_陈列商品被锁定[player]; gf_锁定解锁效果(player); }
+    else if (action >= 4 && action < 20) {
+        gv_玩家已选择的卡牌[player] = 0; gv_玩家已选择的陈列商品[player] = index;
+        if (action >= 12) { gf_尝试暂存商品(player); }
+        else if (gf_选择的商品能否够凑成三连(player)) { gf_尝试三连商品(player); }
+        else { gf_尝试购买商品(player); }
+    }
+    else if (action >= 20 && action < 34) {
+        gv_玩家已选择的卡牌[player] = index; gv_玩家已选择的陈列商品[player] = 0;
+        if (action < 27) { gf_尝试出售场上卡牌(player); } else { gf_尝试升级卡牌(player); }
+    }
+    else if (action >= 41 && action < 53) {
+        gv_玩家已选择的卡牌[player] = 0; gv_玩家已选择的陈列商品[player] = index+8;
+        if (action >= 47) { gf_尝试出售暂存卡牌(player); }
+        else if (gf_选择的商品能否够凑成三连(player)) { gf_TryTrippleKeptCard(player); }
+        else { gf_暂存商品尝试进场(player); }
+    }
+    else if(action>=34 && action<=40 && n4_heroStage[player]>0) {
+        if(n4_heroStage[player]==4) { gf_ActSelectPosition(player,index); n4_heroStage[player]=0; n4_heroSource[player]=0; }
+        else {
+            gv_玩家已选择的卡牌[player]=index; gv_玩家已选择的陈列商品[player]=0;
+            N4InvokeHero(player);
+            if(n4_heroStage[player]==3) { n4_heroStage[player]=4; n4_heroSource[player]=index; }
+            else { n4_heroStage[player]=0; n4_heroSource[player]=0; }
+        }
+    }
+    else if(action>=34 && action<=40) {
+        if(gv_选择场上位置中[player]) { gf_ActSelectPosition(player,index); }
+        else if(gv_应用效果中[player]) { gf_应用效果对话框按钮监听事件(player,gv_应用效果按钮[player][index]); }
+        else { return false; }
+    }
+    else if(action==85 && gv_应用效果中[player]) { gf_应用效果取消(player); }
+    else if(action>=53 && action<=84 && n4_choice>0) { gv_当前有效的选择对话框索引[player]=n4_choice; N4CommitChoice(player,n4_choice,N4ChoiceEntry(index)); }
+    else if(action==85 && n4_choice>0 && n4_choiceFooter>0) { gf_选择对话框执行下方按钮(player,n4_choice); }
+    else if (action == 86) {
+        index=N4HeroTargetStage(n4_heroes[0]);
+        if(index>0) { n4_heroStage[player]=index; }
+        else {
+            if(n4_heroes[0]==HERO_CYCLONE) { N4RememberCyclone(player,true); }
+            N4InvokeHero(player);
+        }
+    }
+    else { return false; }
+    return true;
+}
+void N4Telemetry () {
+    int player = 1;
+    BankValueSetFromInt(n4_bank,"match","round",gv_回合数);
+    BankValueSetFromInt(n4_bank,"match","phase",gv_游戏阶段);
+    BankValueSetFromInt(n4_bank,"match","finished",BoolToInt(gv_游戏结束));
+    BankValueSetFromInt(n4_bank,"match","stale",n4_stale);
+    BankValueSetFromInt(n4_bank,"match","phase_discards",n4_phaseDiscards);
+    BankValueSetFromInt(n4_bank,"inference","forced",n4_forcedDecisions);
+    BankValueSetFromInt(n4_bank,"inference","full",n4_fullDecisions);
+    BankValueSetFromInt(n4_bank,"cache","sequence_hits",n4_sequenceHits);
+    BankValueSetFromInt(n4_bank,"cache","sequence_misses",n4_sequenceMisses);
+    while (player <= gv__玩家数量) {
+        BankValueSetFromInt(n4_bank,"model_actions",IntToString(player),n4_applied[player]);
+        BankValueSetFromInt(n4_bank,"original_ai_turns",IntToString(player),n4_fallbackTurns[player]);
+        BankValueSetFromString(n4_bank,"fallback",IntToString(player),n4_reason[player]);
+        BankValueSetFromInt(n4_bank,"blocked",IntToString(player),BoolToInt(n4_blocked[player]));
+        BankValueSetFromInt(n4_bank,"model_hero",IntToString(player),DataTableGetInt(true,"N4/hero/"+IntToString(gf_playerToHeroId(player,1))));
+        BankValueSetFromInt(n4_bank,"hp",IntToString(player),gv_玩家的生命值[player]);
+        BankValueSetFromInt(n4_bank,"rank",IntToString(player),gv_玩家最终名次[player]);
+        BankValueSetFromInt(n4_bank,"ready",IntToString(player),BoolToInt(gv_玩家已准备[player]));
+        BankValueSetFromInt(n4_bank,"heroes",IntToString(player),gv_heroCountOfEachPlayer[player]);
+        BankValueSetFromInt(n4_bank,"hero_id",IntToString(player),gf_playerToHeroId(player,1));
+        BankValueSetFromInt(n4_bank,"can_shop",IntToString(player),BoolToInt(gv_canShopInteract));
+        player += 1;
+    }
+    BankSave(n4_bank);
+}

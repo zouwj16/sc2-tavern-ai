@@ -1,0 +1,103 @@
+int[17][51] n4_targetKinds;
+int[17][51] n4_targetGold;
+int n4_targetToken;
+int n4_targetOrigin;
+int n4_targetCount;
+bool n4_hasTransfer;
+int n4_temporaryCount;
+bool N4ControlsPlayer (int player) { return player>=1 && player<=16 && n4_owned[player]; }
+void N4BeginTarget (int player, text title, int origin, trigger callback) {
+    int before=gv_应用效果触发器数量[player];
+    int kind=N4TargetToken(callback);
+    int gold=N4TargetGold(player,origin,callback);
+    bool active=gv_应用效果中[player];
+    gf_开始应用效果(player,title,origin,callback);
+    if(!active && gv_应用效果中[player]) { n4_targetKinds[player][0]=kind; n4_targetGold[player][0]=gold; }
+    if(gv_应用效果触发器数量[player]>before && before<50) { n4_targetKinds[player][before+1]=kind; n4_targetGold[player][before+1]=gold; }
+}
+void N4ShiftTargetQueue (int player) {
+    int i=1;
+    while(i<50) { n4_targetKinds[player][i]=n4_targetKinds[player][i+1]; n4_targetGold[player][i]=n4_targetGold[player][i+1]; i+=1; }
+    n4_targetKinds[player][50]=0; n4_targetGold[player][50]=0;
+}
+bool N4TargetContext (int player) {
+    int i=0;
+    int kind;
+    int origin;
+    int gold;
+    n4_targetCount=gv_应用效果触发器数量[player]+BoolToInt(gv_应用效果中[player]);
+    n4_targetToken=0; n4_targetOrigin=0; n4_hasTransfer=false;
+    if(gv_应用效果触发器数量[player]<0 || gv_应用效果触发器数量[player]>50) { n4_adapterError="target queue capacity"; return false; }
+    while(i<=gv_应用效果触发器数量[player]) {
+        if(i>0 || gv_应用效果中[player]) {
+            if(i==0) {
+                kind=N4TargetToken(gv_应用效果触发器[player]); origin=gv_效果发起卡[player];
+                gold=n4_targetGold[player][0];
+                n4_targetToken=kind; n4_targetOrigin=origin;
+            }
+            else {
+                kind=n4_targetKinds[player][i]; origin=gv_应用效果卡牌位置排队[player][i]; gold=n4_targetGold[player][i];
+                N4Append(TOKEN("target:queued"),1.0,6);
+            }
+            if(kind<=0) { n4_adapterError="unknown target callback"; return false; }
+            if(kind==TOKEN("target:mobilize_transfer")) { n4_hasTransfer=true; }
+            N4Append(kind,1.0,6); N4Append(TOKEN("meta:origin"),IntToFixed(origin),8);
+            N4Append(TOKEN("meta:gold"),IntToFixed(gold),9); N4Append(TOKEN("target:end"),1.0,6);
+        }
+        i+=1;
+    }
+    if(gv_选择场上位置中[player] && n4_heroStage[player]!=4) {
+        if(gv_定点部署中[player]) {
+            N4Append(TOKEN("selection:deploy"),1.0,6);
+            i=N4ModelTemplate(gv_部署卡牌模板索引[player]);
+            if(i<=0) { n4_adapterError="unknown deployment template"; return false; }
+            N4Append(N4TemplateToken(i),1.0,3);
+        }
+        else { N4Append(TOKEN("selection:none"),1.0,6); }
+    }
+    return true;
+}
+void N4TransferContext (int player) {
+    int i=1;
+    int token;
+    if(!n4_hasTransfer) { return; }
+    N4Append(TOKEN("memory:mobilized_units"),1.0,12);
+    while(i<=gv_战争动员单位数量记录[player]) {
+        token=DataTableGetInt(true,"N4/unit/"+gv_战争动员单位记录[player][i]);
+        if(token<=0) { n4_snapshotValid=false; n4_adapterError="unknown transfer unit"; return; }
+        if(n4_sequences[n4_cursor-1][0]==IntToFixed(token)) { n4_sequences[n4_cursor-1][1]+=1.0; }
+        else { N4Append(token,1.0,12); }
+        i+=1;
+    }
+    N4Append(TOKEN("memory:end"),1.0,12);
+}
+bool N4TargetAllowed (int player, int slot) {
+    if(slot==n4_targetOrigin || gv_cards_of_players[player][slot].lv_index==0) { return false; }
+    return gv_应用效果按钮[player][slot]!=c_invalidDialogControlId;
+}
+bool N4TemporaryContext (int player, bool includeMemory) {
+    int group=0;
+    int i;
+    int token;
+    int kind;
+    int start=n4_cursor;
+    n4_temporaryCount=0;
+    while(group<=gv_玩家利用的临时卡牌数量[player]) {
+        i=1;
+        while(i<=gv_tempCard[player][group].lv_units) {
+            if(includeMemory && n4_temporaryCount==0) { N4Append(TOKEN("memory:hero_temporary"),1.0,12); }
+            n4_temporaryCount+=1;
+            token=DataTableGetInt(true,"N4/unit/"+gv_tempCard[player][group].lv_unitType[i]);
+            kind=BoolToInt(gv_tempCard[player][group].lv_unitType2[i]);
+            if(token<=0) { n4_adapterError="unknown temporary unit"; return false; }
+            if(includeMemory) {
+                if(n4_cursor>start && n4_sequences[n4_cursor-1][0]==IntToFixed(token) && n4_sequences[n4_cursor-1][2]==IntToFixed(kind)) { n4_sequences[n4_cursor-1][1]+=1.0; }
+                else { N4Append(token,1.0,kind); }
+            }
+            i+=1;
+        }
+        group+=1;
+    }
+    if(includeMemory && n4_temporaryCount>0) { N4Append(TOKEN("memory:end"),1.0,12); }
+    return true;
+}

@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv*/
+.pytest_cache/
+
+# Training outputs, caches and local environments
+runs/
+cache/
+launches/
+envs/
+*.prof
+
+# Only the released weights are committed (docs/MODEL_CARD.md); legacy checkpoints stay local.
+*.pt
+/pretrained/
+!/models/student.pt
+!/models/teachers/*.pt
+
+# Game data: never commit maps or data extracted from them (docs/RULE_DATA.md).
+*.SC2Map
+/analysis/
+/extracted/
+/dependencies/
+/data/
+sc2shop/rules/
+
+# Built by scripts/build_native.py
+/sc2shop/native/*.so
+/sc2shop/native/*.pyd
+/sc2shop/native/data/native_backend.json
+
+.env
+.env.*

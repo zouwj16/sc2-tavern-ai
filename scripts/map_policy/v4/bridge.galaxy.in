@@ -1,0 +1,174 @@
+// Public game bridge: TrySchedule, ReadSnapshot, TryCommit. The version adapter
+// owns game symbols. Failure only changes controller ownership, never game data.
+bool[17] n4_owned;
+bool[17] n4_blocked;
+bool[17] n4_recovering;
+int[17] n4_recoveryStarted;
+int[17] n4_recoveryActions;
+int[17] n4_applied;
+int[17] n4_fallbackTurns;
+string[17] n4_reason;
+int[17] n4_steps;
+int[17] n4_turnActions;
+int[17] n4_lastRound;
+int[17] n4_staleAttempts;
+int n4_owner;
+int n4_nextPlayer = 1;
+bool n4_busy;
+bool n4_pending;
+bool n4_healthy = true;
+int n4_ticks;
+int n4_startedTick;
+int n4_done;
+int n4_revision;
+int n4_hash1;
+int n4_hash2;
+int n4_stale;
+int n4_phaseDiscards;
+string n4_adapterError;
+trigger n4_decisionTrigger;
+timer n4_watchTimer;
+
+bool N4VersionEligible (int player);
+bool N4VersionCanSchedule (int player);
+bool N4ClaimDeparture (int player);
+bool N4ReadSnapshot (int player);
+bool N4TryCommit (int player, int action);
+int N4VersionRound ();
+bool N4VersionShopping (int player);
+void N4Telemetry ();
+void N4BeginRecovery (int player);
+void N4HeaderRefresh ();
+void N4HeaderHide (int player);
+bool N4HeaderVisible (int player);
+
+void N4Release (int player, string reason) {
+    if (player < 1 || player > 16) { return; }
+    n4_owned[player] = false; n4_blocked[player] = true; n4_reason[player] = reason;
+    N4HeaderHide(player);
+    N4BeginRecovery(player);
+    BankValueSetFromString(n4_bank,"fallback",IntToString(player),reason);
+    BankSave(n4_bank);
+}
+bool N4TrySchedule (int player) {
+    if (player < 1 || player > 16) { return false; }
+    if (n4_owned[player] || n4_recovering[player]) { return true; }
+    if (n4_ready && n4_healthy && !n4_blocked[player] && N4VersionCanSchedule(player)) {
+        if (N4ClaimDeparture(player)) {
+            n4_owned[player] = true;
+            return true;
+        }
+    }
+    n4_fallbackTurns[player] += 1;
+    return false;
+}
+void N4HashAdd (int x) {
+    n4_hash1 = (n4_hash1*31+x%65521+65521)%65521;
+    n4_hash2 = (n4_hash2*37+x%65519+65519)%65519;
+}
+void N4HashSnapshot () {
+    int i;
+    int row = 0;
+    n4_hash1 = 17; n4_hash2 = 29;
+    while (row < 53) {
+        i = 0;
+        while (i < 88) {
+            // Feature 44 is shared pool stock, not player-local card state.
+            if (i != 44) { N4HashAdd(N4Raw(n4_cards[row][i])); }
+            i += 1;
+        }
+        N4HashAdd(n4_ids[row]); N4HashAdd(n4_links[row]); N4HashAdd(BoolToInt(n4_present[row])); row += 1;
+    }
+    i = 0;
+    while (i < 65) {
+        // Shared pool changes are permitted between decisions; player-local
+        // economy, card identity, hero state, phase and legality are rechecked.
+        if (i != 62) { N4HashAdd(N4Raw(n4_global[i])); }
+        i += 1;
+    }
+    row = 0;
+    while (row < 4) { N4HashAdd(n4_heroes[row]); i = 0; while (i < 46) { N4HashAdd(N4Raw(n4_heroFeatures[row][i])); i += 1; } row += 1; }
+    i = 0; while (i < n4_offsets[54]) {
+        N4HashAdd(FixedToInt(n4_sequences[i][0]));
+        N4HashAdd(FixedToInt(n4_sequences[i][1]));
+        N4HashAdd(FixedToInt((n4_sequences[i][1]-IntToFixed(FixedToInt(n4_sequences[i][1])))*4096.0));
+        N4HashAdd(FixedToInt(n4_sequences[i][2])); i += 1;
+    }
+    i = 0; while (i < 55) { N4HashAdd(n4_offsets[i]); i += 1; }
+    i = 0; while (i < 88) { N4HashAdd(BoolToInt(n4_mask[i])); i += 1; }
+}
+bool N4Decision (bool testConds, bool runActions) {
+    int player = n4_owner;
+    int first;
+    int second;
+    int action;
+    bool pending;
+    int round = N4VersionRound();
+    if (!runActions) { return true; }
+    n4_failed = false; n4_cancelled = false; n4_error = ""; n4_adapterError = "";
+    if (!N4ReadSnapshot(player)) { N4Release(player,n4_adapterError); n4_busy = false; n4_done += 1; return true; }
+    pending = n4_pending;
+    N4HashSnapshot(); first = n4_hash1; second = n4_hash2;
+    N4Forward(); action = n4_selected;
+    if (!n4_cancelled && n4_owned[player] && !n4_failed && action >= 0 && round == N4VersionRound() && N4VersionShopping(player)) {
+        if (!N4ReadSnapshot(player)) { N4Release(player,n4_adapterError); }
+        else {
+            N4HashSnapshot();
+            if (first != n4_hash1 || second != n4_hash2) {
+                n4_stale += 1; n4_staleAttempts[player]+=1;
+                if(n4_staleAttempts[player]>=8) { N4Release(player,"state changed during inference (retry limit)"); }
+            }
+            else if (!n4_mask[action] || !N4TryCommit(player,action)) { N4Release(player,"action revalidation failed"); }
+            else { n4_applied[player] += 1; n4_steps[player] += 1; n4_turnActions[player] += BoolToInt(!pending); n4_staleAttempts[player]=0; }
+        }
+    }
+    else if (!n4_cancelled && (n4_failed || action < 0)) { N4Release(player,"inference: "+n4_error); }
+    // A normal battle/round boundary invalidates this result, not the model.
+    // Ownership stays idle until the player's next shopping phase.
+    else if (!n4_cancelled) { n4_phaseDiscards+=1; }
+    n4_busy = false; n4_done += 1;
+    N4Telemetry();
+    return true;
+}
+bool N4Watch (bool testConds, bool runActions) {
+    int player = 1;
+    int checked = 0;
+    int round = N4VersionRound();
+    if (!runActions) { return true; }
+    n4_ticks += 1;
+    N4HeaderRefresh();
+    while(player<=16) {
+        if(n4_recovering[player] && n4_ticks-n4_recoveryStarted[player]>80) {
+            n4_recovering[player]=false;
+            BankValueSetFromString(n4_bank,"recovery",IntToString(player),"native recovery watchdog timeout");
+        }
+        player+=1;
+    }
+    player=1;
+    if (n4_busy && n4_healthy && n4_ticks-n4_startedTick > 80) {
+        // Timed-out jobs cannot be reused. Cancel before returning original AI
+        // ownership and disable the shared runtime for the remainder of this map.
+        n4_cancelled = true; n4_healthy = false;
+        while (player <= 16) { if (n4_owned[player]) { N4Release(player,"inference watchdog timeout"); } player += 1; }
+    }
+    if (!n4_busy && n4_ready && n4_healthy) {
+        while (checked < 16) {
+            player = (n4_nextPlayer-1+checked)%16+1;
+            if (n4_owned[player] && N4VersionShopping(player)) {
+                if (n4_lastRound[player] != round) { n4_lastRound[player] = round; n4_turnActions[player] = 0; n4_staleAttempts[player]=0; }
+                n4_owner = player; n4_busy = true; n4_startedTick = n4_ticks;
+                n4_nextPlayer = player%16+1;
+                TriggerExecute(n4_decisionTrigger,false,false); break;
+            }
+            checked += 1;
+        }
+    }
+    if (n4_ticks%4 == 0) { N4Telemetry(); }
+    return true;
+}
+void N4BridgeStart () {
+    trigger watch;
+    n4_decisionTrigger = TriggerCreate("N4Decision");
+    n4_watchTimer = TimerCreate(); watch = TriggerCreate("N4Watch");
+    TriggerAddEventTimer(watch,n4_watchTimer); TimerStart(n4_watchTimer,0.25,true,c_timeGame);
+}

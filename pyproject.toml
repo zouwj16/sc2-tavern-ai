@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sc2-tavern-ai"
+version = "1.0.0"
+description = "CUDA rule engine, PPO teachers, online multi-teacher distillation and MCTS for the StarCraft II Tavern arcade map"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {file = "LICENSE"}
+dependencies = ["numpy>=1.24"]
+
+[project.optional-dependencies]
+train = ["numpy>=1.24,<2", "torch>=2.7", "psutil>=5.9", "tensorboard>=2.14"]
+jax = ["jax[cuda12]==0.6.2"]
+gym = ["gymnasium>=0.29,<1.0"]
+extract = ["mpyq==0.2.5"]
+report = ["matplotlib>=3.7,<4"]
+test = ["pytest>=7"]
+
+[project.scripts]
+sc2shop = "sc2shop.__main__:main"
+sc2shop-native = "sc2shop.native.__main__:main"
+sc2shop-dashboard = "sc2shop.rl.dashboard:main"
+
+[tool.setuptools.packages.find]
+include = ["sc2shop*"]
+namespaces = false
+
+[tool.setuptools.package-data]
+"sc2shop.rl" = ["dashboard.html", "dashboard_compare.js", "dashboard_unit_assets.js"]
+"sc2shop.native" = ["data/*.json", "data/*.sha256", "data/NOTICE.md"]
+"sc2shop.gpu" = ["*.cu", "*.cuh"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests/unit"]

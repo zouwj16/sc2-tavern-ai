@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "revision": 0,
+  "permanent": {
+    "card_pool_copies": {},
+    "unit_values": {},
+    "round_score_weights": null
+  },
+  "temporary": [
+    {
+      "id": "example-exploration-not-active",
+      "start_update": 1000000000,
+      "end_update": 1000000400,
+      "fade_updates": 200,
+      "unit_multipliers": {
+        "InfestedTerranCampaign": 1.5,
+        "InfestedTerranCampaignElite": 1.5
+      }
+    },
+    {
+      "id": "example-round-weights-not-active",
+      "start_update": 1000000000,
+      "end_update": 1000000400,
+      "round_score_weights": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+    }
+  ]
+}

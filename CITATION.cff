@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "If you use this software or the released models, please cite it as below."
+title: "SC2 Tavern AI"
+version: 1.0.0
+date-released: 2026-11-04
+license: MIT
+authors:
+  - alias: zouwj16
+abstract: >-
+  CUDA rule environment, JAX PPO, online multi-teacher distillation, batched MCTS
+  and Galaxy map deployment for the shop phase of the StarCraft II arcade map
+  SC2 Tavern.

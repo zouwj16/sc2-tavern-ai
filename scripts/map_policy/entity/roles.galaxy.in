@@ -1,0 +1,39 @@
+int[4] n5_roleIds;
+int[4][4] n5_roleVariants;
+int[4] n5_roleVariantCounts;
+int n5_roleCount;
+
+bool N5ReadRoles () {
+    int i=0;
+    int j;
+    int token;
+    int model;
+    int branch;
+    n5_roleCount=0;
+    while(i<4) {
+        n5_roleIds[i]=0;n5_roleVariantCounts[i]=0;
+        j=0;while(j<4) { n5_roleVariants[i][j]=0;j+=1; }
+        i+=1;
+    }
+    if(StringLength(n4_roles)%4!=0) { n4_adapterError="truncated entity role token";return false; }
+    i=1;
+    while(i<=StringLength(n4_roles)) {
+        token=StringToInt(StringSub(n4_roles,i,i+3));
+        model=DataTableGetInt(true,"N5/role-template/"+IntToString(token));
+        if(model>0) {
+            if(n5_roleCount==4) { n4_adapterError="entity role capacity";return false; }
+            n5_roleIds[n5_roleCount]=model;n5_roleCount+=1;
+        } else {
+            model=DataTableGetInt(true,"N5/branch-template/"+IntToString(token));
+            branch=DataTableGetInt(true,"N5/branch-value/"+IntToString(token));
+            if(n5_roleCount==0 || model<=0 || model!=n5_roleIds[n5_roleCount-1] || branch<=0) {
+                n4_adapterError="entity branch without matching role";return false;
+            }
+            j=n5_roleVariantCounts[n5_roleCount-1];
+            if(j==4) { n4_adapterError="entity branch capacity";return false; }
+            n5_roleVariants[n5_roleCount-1][j]=branch;n5_roleVariantCounts[n5_roleCount-1]+=1;
+        }
+        i+=4;
+    }
+    return true;
+}

@@ -1,0 +1,193 @@
+"""Frozen-runtime preparation and execution for CUDA environment / JAX jobs.
+
+Each job copies committed source into ``releases/<name>``, writes its launch
+configuration there and seals the file inventory in ``RUNTIME.json``. The job
+process re-checks the seal before running, so a prepared runtime is never edited.
+"""
+import hashlib
+import json
+import os
+from pathlib import Path
+
+
+def read(path): return json.loads(Path(path).read_text('utf8'))
+def sha(path): return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def write(path, value):
+    path = Path(path); temporary = path.with_name(path.name+'.tmp')
+    temporary.write_text(json.dumps(value, indent=2, ensure_ascii=False), 'utf8'); os.replace(temporary, path)
+
+
+def inventory(runtime):
+    return {p.relative_to(runtime).as_posix(): sha(p) for p in sorted(Path(runtime).rglob('*'))
+            if p.is_file() and p.name != 'RUNTIME.json' and '__pycache__' not in p.parts and p.suffix != '.pyc'}
+
+
+def seal(runtime, kind):
+    write(Path(runtime)/'RUNTIME.json', dict(kind=kind, files=inventory(runtime)))
+
+
+def check_seal(runtime):
+    runtime = Path(runtime)
+    if inventory(runtime) != read(runtime/'RUNTIME.json')['files']:
+        raise ValueError('Runtime changed after preparation: '+str(runtime))
+    return read(runtime/'RUNTIME.json')['kind']
+
+
+def jax_environment(root, runtime, config=None, base=None):
+    """Process environment for JAX jobs; an optional isolated dependency directory is used when present.
+
+    ``SC2_JAX_DEPS`` (default ``<root>/envs/gpu-jax``) may hold a separately installed JAX/cuDNN tree.
+    """
+    root = Path(root); config = config or {}
+    deps = Path(os.environ.get('SC2_JAX_DEPS') or root/'envs/gpu-jax')
+    from .compilation_cache import repair_metadata
+    repair_metadata(root/'cache/jax-compilation')
+    environment = dict(os.environ if base is None else base)
+    environment.update(PYTHONPATH=str(runtime)+(':'+str(deps) if deps.is_dir() else ''),
+        JAX_COMPILATION_CACHE_DIR=str(root/'cache/jax-compilation'),
+        JAX_COMPILATION_CACHE_MAX_SIZE=str(4*1024**3),
+        SC2_GPU_KERNEL_CACHE=str(root/'cache/cuda-kernels'),
+        XLA_PYTHON_CLIENT_PREALLOCATE='false',
+        XLA_PYTHON_CLIENT_ALLOCATOR=config.get('jax_allocator','platform'))
+    cudnn = deps/'nvidia/cudnn/lib'
+    if (cudnn/'libcudnn.so.9').is_file():
+        environment.update(LD_LIBRARY_PATH=str(cudnn)+':/usr/local/cuda/lib64:'+environment.get('LD_LIBRARY_PATH',''),
+                           LD_PRELOAD=str(cudnn/'libcudnn.so.9'))
+    if config.get('xla_flags'): environment['XLA_FLAGS'] = config['xla_flags']
+    if config.get('fault_capture')=='sync':environment['SC2_GPU_LINEINFO']='1'
+    environment.pop('CUDA_VISIBLE_DEVICES', None)
+    return environment
+
+
+def training_profile(profile):
+    """Environment configuration of a PPO profile with its initial live rules applied."""
+    from sc2shop.native.rules import load_rules
+    from sc2shop.native.live_rules import effective, normalize
+    rules = load_rules()
+    live, _ = effective(normalize(profile['initial_live_rules'], rules), 0, rules)
+    from sc2shop.native.heroes import supported_names
+    config = dict(profile['config'], live_rules_effective=live)
+    names = supported_names(config)
+    config['hero_pool'] = [] if config.get('hero') else list(names)
+    return config
+
+
+def prepare_train(runtime, request, plan):
+    """New PPO run from weights or an explicit full-state stage continuation."""
+    import torch
+    runtime = Path(runtime)
+    profile = read(runtime/request['profile'])
+    if profile['gpu'].get('evaluation_gpu') is not None:
+        raise ValueError('External evaluation GPUs are retired; use resident evaluation on the learner GPU')
+    weights = Path(request['initialization'])
+    if not weights.is_absolute(): weights = Path(request['root'])/weights
+    checkpoint = torch.load(weights, map_location='cpu', weights_only=False)
+    kind = checkpoint.get('architecture', {}).get('kind', '')
+    if kind != 'gpu-compact-mlp' and not kind.startswith('gpu-entity'):
+        raise ValueError('CUDA PPO requires a GPU student checkpoint, got '+(kind or 'a legacy Torch checkpoint'))
+    origin = dict(path=str(weights), sha256=sha(weights), update=checkpoint['update'], steps=checkpoint['steps'])
+    stage = request.get('continuation', False)
+    if request.get('balanced_reward'):
+        profile['initial_live_rules']['permanent']['card_race_multipliers']=dict(zip(
+            ('terran','protoss','zerg','neutral'),checkpoint['router_scales'].tolist()))
+        profile['config']['reference_kl_decay_seconds']=0.
+        profile['gpu']['value_warmup']=True
+    environment = training_profile(profile)
+    if stage:
+        environment.update(entropy=.01, entropy_final=.01)
+    from sc2shop.gpu.hero_scope import prepare_hero_slots, validate_model_scope
+    if not stage:
+        checkpoint, expansion = prepare_hero_slots(checkpoint)
+        if expansion:write(runtime/'HERO_EXTENSION.json',dict(expansion,source=origin))
+    validate_model_scope(checkpoint['model'],environment)
+    if stage:
+        required = {'model','architecture','optimizer','jax_learner','worlds','updates','steps','torch_rng','cuda_rng','applied_profile','training_seconds'}
+        if required-set(checkpoint): raise ValueError('Continuation needs a full CUDA PPO state: '+str(sorted(required-set(checkpoint))))
+        if checkpoint['worlds'].shape[0] != profile['gpu']['batch']:
+            raise ValueError('Continuation must preserve the saved world batch size')
+        import shutil
+        shutil.copy2(weights, runtime/'initialization.pt')
+    else:
+        torch.save(dict(model=checkpoint['model'], architecture=checkpoint['architecture'], origin=origin), runtime/'initialization.pt')
+    environment['gpu_observation_encoding'] = checkpoint['architecture'].get('observation_encoding', 'descriptors')
+    if 'policy_descriptors' in checkpoint['architecture']:
+        environment['policy_descriptors'] = checkpoint['architecture']['policy_descriptors']
+    write(runtime/'train_config.json', dict(environment, backend='cuda-jax-ppo', training_kind='ppo'))
+    config = dict(profile['gpu'], root=request['root'], storage_root=request['storage_root'], run_name=request['name'],
+        hours=request['hours'], learner_gpu=plan['gpus'][0]['uuid'], learner_cpus=plan['learner_cpus'],
+        environment=environment, origin=origin, width=checkpoint['architecture']['width'],
+        architecture=checkpoint['architecture'])
+    if stage:
+        config.update(stage_continuation=True, initial_steps=checkpoint['steps'], initial_update=checkpoint['update'],
+                      source_training_seconds=checkpoint['training_seconds'])
+    path = runtime/'configs/training/launch-gpu-rl.json'; write(path, config)
+    write(runtime/'PREFLIGHT.json', dict(passed=True, source_weights=origin, backend='cuda-jax-ppo',
+        parameters=sum(v.numel() for v in checkpoint['model'].values()), initialization='full-PPO-new-stage' if stage else 'weights-only-new-PPO-Adam'))
+    seal(runtime, 'cuda-jax-ppo')
+    return path
+
+
+def prepare_distill(runtime, request, plan):
+    """Online distillation from routed, checksummed frozen teachers into one student."""
+    from sc2shop.distillation.environment import load_environment
+    runtime = Path(runtime)
+    config = read(runtime/request['distill_config'])
+    if request.get('rl_models'):
+        from .rl_models import configure
+        config = configure(config, runtime, request)
+    elif request.get('base_only'):
+        config['teachers']=[t for t in config['teachers'] if not t.get('hero')]
+        config['display_detail']='自然 FIFO · 四族老师'
+        config['teacher_display_detail']='蒸馏老师基线 · 四族老师'
+    if config.get('evaluation_gpu') is not None:
+        raise ValueError('External evaluation GPUs are retired; use the resident learner GPU')
+    if config.get('backend') != 'cuda-jax-distillation':
+        raise ValueError('Distillation configs must set backend=cuda-jax-distillation')
+    teachers = config['teachers']
+    if not request.get('rl_models'):
+        # Relative checkpoint paths are inside --root; a missing checksum is pinned at launch.
+        def pinned(path, expected, label):
+            path = Path(path) if Path(path).is_absolute() else Path(request['root'])/path
+            actual = sha(path)
+            if expected and actual != expected:
+                raise ValueError('Registered %s checksum differs: %s' % (label, path))
+            return str(path), actual
+        for teacher in teachers:
+            teacher['checkpoint'], teacher['sha256'] = pinned(teacher['checkpoint'], teacher.get('sha256'), 'teacher')
+        config['student'], config['student_sha256'] = pinned(config['student'], config.get('student_sha256'), 'student')
+    if config.get('continuation'):
+        if sha(config['continuation'])!=config['continuation_sha256']:
+            raise ValueError('Registered continuation checkpoint checksum differs')
+        import torch
+        resumed=torch.load(config['continuation'],map_location='cpu',weights_only=False)
+        from sc2shop.gpu.hero_scope import validate_model_scope
+        validate_model_scope(resumed['model'],{})
+        required={'model','jax_learner','worlds','router_locked','router_scales','numpy_rng','torch_rng','cuda_rng'}
+        if not required<=resumed.keys():raise ValueError('Distillation continuation requires complete saved state')
+        if resumed['teachers']!=config['teachers']:raise ValueError('Continuation teachers differ')
+    config.update(root=request['root'], storage_root=request['storage_root'], run_name=request['name'],
+                  hours=request['hours'], learner_gpu=plan['gpus'][0]['uuid'], learner_cpus=plan['learner_cpus'])
+    if 'teacher_run_name' not in config:
+        config['teacher_run_name'] = request['name'].replace('-distill-', '-eval-', 1)
+    environment = load_environment(runtime, config['environment'])
+    environment_path = runtime/'configs/training/launch-environment.json'; write(environment_path, environment)
+    config['environment'] = environment_path.relative_to(runtime).as_posix()
+    path = runtime/'configs/training/launch-distillation.json'; write(path, config)
+    write(runtime/'PREFLIGHT.json', dict(passed=True, teachers=teachers, student_width=config['width'],
+          initialization='full-state-continuation' if config.get('continuation') else 'pretrained-weights', backend=config['backend']))
+    seal(runtime, 'cuda-jax-distillation')
+    return path
+
+
+def run(runtime, config):
+    """Execute a prepared runtime; called inside the frozen runtime."""
+    kind = check_seal(runtime)
+    if kind == 'cuda-jax-ppo':
+        from sc2shop.gpu.rl_run import run as train
+        return train(Path(runtime), read(config))
+    if kind == 'cuda-jax-distillation':
+        from sc2shop.gpu.merged_distillation import run as distill
+        return distill(Path(runtime), read(config))
+    raise ValueError('Unknown runtime kind: '+kind)

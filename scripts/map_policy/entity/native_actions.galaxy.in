@@ -1,0 +1,125 @@
+bool N5HeroTarget (int player,int hero,int stage,int slot) {
+    if(hero==49) { return N5ArchonTarget(player,slot); }
+    if(hero==46) {
+        return n5_boardRaw[slot-1][0]!=0 && gv_cards_of_players[player][slot].lv_effects<gv_卡牌的升级数量的当前上限[player];
+    }
+    if(hero==35 && n5_boardRaw[slot-1][6]==6) { return false; }
+    return N4HeroTarget(player,stage,slot);
+}
+
+bool N5HeroAvailable (int player,int hero) {
+    int slot=1;
+    if(hero==40 && gv_玩家的酒馆等级[player]<2) { return false; }
+    if(hero==49) { return N5ArchonAvailable(player); }
+    if(hero==35) {
+        while(slot<=7) { if(N5HeroTarget(player,hero,13,slot)) { return true; }slot+=1; }
+        return false;
+    }
+    if(hero>=45) {
+        if(n5_heroRaw[0]!=0) { return false; }
+        if(hero==45 || hero==48) { return true; }
+        if(hero==46) { while(slot<=7) { if(N5HeroTarget(player,hero,14,slot)) { return true; }slot+=1; } }
+        return false;
+    }
+    N4ReadHero(player);
+    return n4_heroFeatures[0][0]>0.0;
+}
+
+// Requires the current N5ReadNativeObservation. No legacy sequences, card
+// projections or pool encoding are built merely to obtain an action mask.
+bool N5ReadNativeMask (int player,bool freezeEnd,int turnLimit) {
+    int hero=N5NativeHeroId(player);
+    int stage=n4_heroStage[player];
+    int slot=0;
+    int board=0;
+    int reserve=0;
+    int shop=0;
+    int actual;
+    int identity;
+    int turnSteps=0;
+    int targetKind;
+    bool targetAvailable=false;
+    bool triple;
+    if(!n5_snapshotReady || !N4VersionShopping(player)) { n4_adapterError="entity mask without live observation";return false; }
+    n4_heroes[0]=hero;
+    while(slot<88) { n4_mask[slot]=false;slot+=1; }
+    n4_pending=stage>0 || gv_选择场上位置中[player] || gv_应用效果中[player] || n4_choice>0;
+    if(stage>0) {
+        slot=1;while(slot<=7) { n4_mask[33+slot]=N5HeroTarget(player,hero,stage,slot);slot+=1; }
+        return true;
+    }
+    if(gv_选择场上位置中[player]) {
+        slot=1;while(slot<=7) { n4_mask[33+slot]=n5_selectionMemory[player][slot+1]>0 && N4KerriganDeploymentAllowed(player,slot);slot+=1; }
+        return true;
+    }
+    if(gv_应用效果中[player]) {
+        n4_targetOrigin=gv_效果发起卡[player];
+        targetKind=N5TargetKind(gv_应用效果触发器[player]);
+        slot=1;while(slot<=7) {
+            n4_mask[33+slot]=N5TargetSlotAllowed(player,slot,targetKind,n4_targetOrigin);
+            targetAvailable=targetAvailable || n4_mask[33+slot];slot+=1;
+        }
+        // Training requires a hatchery target when one exists. The native UI
+        // can also open with no eligible unit; then close that empty request.
+        n4_mask[85]=targetKind!=12 || !targetAvailable;return true;
+    }
+    if(n4_choice>0) {
+        slot=0;while(slot<n4_choiceCount) { n4_mask[53+slot]=n5_menuRaw[slot][4]!=0;slot+=1; }
+        n4_mask[85]=n5_choiceRaw[5]>0;
+        if(n5_choiceRaw[0]==12) {
+            N4MaskEvolution(player);
+            n4_mask[85]=gv_本回合进化腔免费刷新次数[player]>0 || gv_玩家的晶体矿数[player]>=1;
+        }
+        return true;
+    }
+    n4_mask[0]=true;
+    if(n4_lastRound[player]==gv_回合数) { turnSteps=n4_turnActions[player]; }
+    if((turnLimit>0 && turnSteps>=turnLimit) || (freezeEnd && gv_陈列商品被锁定[player])) { return true; }
+    slot=0;while(slot<7) { board+=BoolToInt(n5_boardRaw[slot][0]!=0);slot+=1; }
+    slot=0;while(slot<8) { shop+=BoolToInt(n5_templates[slot]!=0);slot+=1; }
+    slot=8;while(slot<14) { reserve+=BoolToInt(n5_templates[slot]!=0);slot+=1; }
+    n4_mask[1]=!gv_阻止玩家刷新[player] && (gv_玩家免费刷新次数[player]>0 || gv_玩家的晶体矿数[player]>=gv_玩家主动刷新陈列商品需要晶体矿数[player]);
+    n4_mask[2]=gv_本次升级酒馆等级可进行[player] && gv_玩家的酒馆等级[player]<6 && gv_玩家的晶体矿数[player]>=gv_玩家的升级费用[player];
+    n4_mask[3]=!freezeEnd || (gv_回合数!=15 && shop>0);
+    n4_mask[86]=N5HeroAvailable(player,hero);
+    slot=1;
+    while(slot<=7) {
+        if(n5_boardRaw[slot-1][0]!=0) {
+            n4_mask[19+slot]=(n5_boardRaw[slot-1][5] & 2)==0 && n5_boardRaw[slot-1][6]!=6;
+            n4_mask[26+slot]=gv_玩家的瓦斯数[player]>=gv_玩家升级需要的瓦斯数[player] && gv_cards_of_players[player][slot].lv_effects<gv_卡牌的升级数量的当前上限[player];
+        }
+        slot+=1;
+    }
+    slot=1;
+    while(slot<=14) {
+        actual=gv_card_templates_of_players_in_shop[player][slot];
+        if(actual>0) {
+            identity=gv_所有卡牌模板[actual].lv_Identify;
+            triple=gf_卡牌模板能否够凑成三连(player,actual);
+            if(slot<=8) {
+                n4_mask[3+slot]=identity!=10 && (board<7 || (identity==3 && board>0) || triple)
+                    && (triple || !gv_阻止购买卡牌[player]) && gv_玩家的晶体矿数[player]>=N5Quote(player,slot,triple)
+                    && !(identity==3 && board==0);
+                n4_mask[11+slot]=reserve<6 && !gv_阻止购买卡牌[player] && gv_玩家的晶体矿数[player]>=N5Quote(player,slot,false);
+            } else {
+                n4_mask[38+slot]=true;
+                n4_mask[32+slot]=identity!=10 && (board<7 || triple || (identity==3 && board>0)) && !(identity==3 && board==0);
+            }
+        }
+        slot+=1;
+    }
+    return true;
+}
+
+bool N5TryCommit (int player,int action) {
+    int hero=N5NativeHeroId(player);
+    if(action<0 || action>=88 || !n4_mask[action] || !N4VersionShopping(player)) { return false; }
+    if(hero==49 && (action==86 || (action>=34 && action<=40 && n4_heroStage[player]>0))) {
+        return N5CommitArchon(player,action);
+    }
+    if(hero==46 && action==86 && n4_heroStage[player]==0) { n4_heroStage[player]=14;return true; }
+    if(action==85 && n4_choice>0 && n5_choiceRaw[5]>0) {
+        gf_选择对话框执行下方按钮(player,n4_choice);return true;
+    }
+    return N4TryCommit(player,action);
+}

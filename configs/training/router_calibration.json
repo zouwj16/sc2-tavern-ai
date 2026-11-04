@@ -1,0 +1,47 @@
+{
+  "teachers": [
+    {
+      "name": "T",
+      "hero": "",
+      "checkpoint": "models/teachers/T.pt"
+    },
+    {
+      "name": "P",
+      "hero": "",
+      "checkpoint": "models/teachers/P.pt"
+    },
+    {
+      "name": "Z",
+      "hero": "",
+      "checkpoint": "models/teachers/Z.pt"
+    },
+    {
+      "name": "N",
+      "hero": "",
+      "checkpoint": "models/teachers/N.pt"
+    }
+  ],
+  "environment": "configs/training/distill_environment.json",
+  "router_target": [
+    0.3,
+    0.3,
+    0.3,
+    0.1
+  ],
+  "router_scales": [
+    1.0,
+    1.0,
+    1.0,
+    1.0
+  ],
+  "calibration_per_hero": 32,
+  "confirmation_per_hero": 64,
+  "calibration_iterations": 48,
+  "calibration_tolerance": 0.015,
+  "confirmation_tolerance": 0.02,
+  "seed": 0,
+  "hero_scope": "all-supported",
+  "excluded_heroes": [],
+  "xla_flags": "--xla_gpu_autotune_level=0 --xla_gpu_enable_triton_gemm=false",
+  "jax_allocator": "platform"
+}

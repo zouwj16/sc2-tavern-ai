@@ -1,0 +1,30 @@
+// Coordinates come from the frozen checkpoint vocabulary, never the unit's
+// display name or its converted combat unit. Read the actual card unit list.
+int N5MenuUnitIndex (string name) {
+    int index;
+    if(name=="" || name==null) { return 0; }
+    index=DataTableGetInt(true,"N5/unit/"+name);
+    if(index==0) { return 241; }
+    return index;
+}
+bool N5ReadNativeUnitCounts (int player) {
+    int row=0;
+    int i;
+    int index;
+    int count;
+    while(row<7) {
+        i=0;while(i<241) { n5_counts[row][i]=0;i+=1; }
+        if(gv_cards_of_players[player][row+1].lv_index!=0) {
+            count=gv_cards_of_players[player][row+1].lv_units;
+            if(count<0 || count>200) { n4_adapterError="native entity unit capacity";return false; }
+            i=1;
+            while(i<=count) {
+                index=DataTableGetInt(true,"N5/unit/"+gv_cards_of_players[player][row+1].lv_unitType[i]);
+                if(index<1 || index>240) { n4_adapterError="native entity unknown unit vocabulary";return false; }
+                n5_counts[row][index]+=1;i+=1;
+            }
+        }
+        row+=1;
+    }
+    return true;
+}

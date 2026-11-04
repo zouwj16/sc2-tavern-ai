@@ -1,0 +1,213 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+:root { --ink:#17132e; --paper:#f7f4ec; --line:#d9d3c4; --purple:#5a3cf0; --lilac:#e6e1ff; --yellow:#ffd451; --pink:#ffd0dd; --mint:#d4f1e4; --grey:#6b6680; }
+body { font-family:'Noto Sans SC','Microsoft YaHei','Segoe UI',sans-serif; color:var(--ink); background:var(--paper); }
+.fig { position:relative; overflow:hidden; background:var(--paper); display:none; }
+.fig.on { display:block; }
+.title { position:absolute; left:56px; top:36px; font-size:34px; font-weight:900; letter-spacing:.5px; }
+.title small { font-size:20px; font-weight:600; color:var(--grey); margin-left:16px; }
+.box { position:absolute; background:#fff; border:3px solid var(--ink); border-radius:16px; box-shadow:5px 5px 0 var(--ink); padding:16px 20px; }
+.box h4 { font-size:22px; font-weight:900; margin-bottom:6px; }
+.box p { font-size:16px; line-height:1.5; color:#3d3852; }
+.box .k { font-family:'Cascadia Mono','Consolas',monospace; font-size:14px; color:var(--purple); font-weight:700; }
+.tag { display:inline-block; font-size:13px; font-weight:800; padding:2px 8px; border-radius:6px; border:2px solid var(--ink); margin-bottom:8px; }
+.lane { position:absolute; border:2px dashed var(--line); border-radius:20px; }
+.lane span { position:absolute; left:18px; top:-14px; background:var(--paper); padding:0 8px; font-size:15px; font-weight:800; color:var(--grey); letter-spacing:1px; }
+.race { display:inline-flex; width:44px; height:44px; border-radius:12px; border:3px solid var(--ink); align-items:center; justify-content:center; font-weight:900; font-size:22px; margin-right:8px; background:var(--lilac); }
+.note { position:absolute; font-size:15px; color:var(--grey); line-height:1.5; }
+svg.wires { position:absolute; left:0; top:0; }
+.n { position:absolute; background:#fff; border:2px solid var(--ink); border-radius:10px; font-size:15px; line-height:1.35; padding:8px 12px; }
+.n.op { background:var(--lilac); }
+.n.k { background:#fff8dc; }
+.n b { font-weight:800; }
+.n .row { display:flex; justify-content:space-between; gap:12px; margin-top:6px; }
+.n .d { font-family:'Cascadia Mono','Consolas',monospace; color:var(--purple); font-weight:700; }
+.sec { position:absolute; font-size:18px; font-weight:900; }
+.tok { position:absolute; left:770px; width:40px; border:2px solid var(--ink); border-radius:8px; display:flex; align-items:center; justify-content:center; font-weight:900; font-size:15px; }
+.tf { position:absolute; left:860px; top:190px; width:290px; background:var(--ink); color:#fff; border-radius:16px; padding:16px; }
+.tf .t { font-weight:900; font-size:18px; text-align:center; margin-bottom:10px; }
+.tf .l { background:#2c2650; border-radius:8px; padding:7px; margin:6px 0; text-align:center; font-size:15px; }
+.tf .l.a { background:var(--purple); font-weight:800; }
+.tf .l.r { background:transparent; color:#b8b2d6; padding:2px; }
+.tf .x { position:absolute; right:-16px; top:-16px; width:46px; height:46px; border-radius:50%; background:var(--yellow); color:var(--ink); border:3px solid var(--ink); display:flex; align-items:center; justify-content:center; font-weight:900; font-size:18px; }
+.stats { position:absolute; left:56px; right:56px; bottom:34px; display:flex; border-top:3px solid var(--ink); padding-top:14px; }
+.stats div { flex:1; font-size:15px; color:var(--grey); }
+.stats b { display:block; font-size:28px; color:var(--ink); font-family:'Bahnschrift','Segoe UI',sans-serif; }
+.chips span { display:inline-block; border:2px solid var(--ink); border-radius:8px; padding:2px 8px; margin:3px; font-size:14px; background:#fff; }
+.chips em { font-style:normal; color:var(--purple); font-weight:800; margin-left:4px; }
+</style></head><body>
+
+<!-- 1. pipeline -->
+<section class="fig" id="pipeline" style="width:1600px;height:720px">
+  <div class="title" data-zh="训练流水线" data-en="Training pipeline"></div>
+  <div class="lane" style="left:40px;top:110px;width:500px;height:520px"><span data-zh="① GPU 环境 + 强化学习" data-en="① GPU ENVIRONMENT + RL"></span></div>
+  <div class="lane" style="left:580px;top:110px;width:480px;height:520px"><span data-zh="② 老师 → 学生" data-en="② TEACHERS → STUDENT"></span></div>
+  <div class="lane" style="left:1100px;top:110px;width:460px;height:520px"><span data-zh="③ 部署到地图" data-en="③ MAP DEPLOYMENT"></span></div>
+
+  <div class="box" style="left:70px;top:146px;width:440px;height:170px">
+    <div class="tag" style="background:var(--mint)">CUDA</div>
+    <h4 data-zh="批量酒馆规则环境" data-en="Batched tavern rule environment"></h4>
+    <p data-zh="商店、升级、出售、英雄技能等全部规则写成 CUDA 内核；32,768 局并行，数据不离开显卡。" data-en="Shop, upgrades, selling and hero skills as CUDA kernels; 32,768 games in parallel, data stays on the GPU."></p>
+  </div>
+  <div class="box" style="left:70px;top:350px;width:440px;height:130px">
+    <div class="tag" style="background:var(--lilac)">JAX</div>
+    <h4 data-zh="PPO 学习器" data-en="PPO learner"></h4>
+    <p data-zh="奖励 = 第 1–15 回合阵容战力（不模拟战斗）" data-en="Reward = board power over rounds 1–15 (no combat simulation)"></p>
+  </div>
+  <div class="box" style="left:70px;top:512px;width:440px;height:90px">
+    <h4 style="font-size:18px" data-zh="Python 参考规则引擎" data-en="Python reference rule engine"></h4>
+    <p data-zh="与 CUDA 内核逐步对拍" data-en="Step-by-step parity checks against CUDA"></p>
+  </div>
+
+  <div class="box" style="left:610px;top:146px;width:420px;height:170px">
+    <h4 data-zh="四族老师" data-en="Four race teachers"></h4>
+    <div style="margin:8px 0"><span class="race">T</span><span class="race">P</span><span class="race">Z</span><span class="race">N</span></div>
+    <p data-zh="每个老师主攻一族卡牌，711,180 参数" data-en="One per card race, 711,180 parameters each"></p>
+  </div>
+  <div class="box" style="left:610px;top:350px;width:420px;height:110px">
+    <h4 data-zh="路由校准 + 在线蒸馏" data-en="Router calibration + online distillation"></h4>
+    <p data-zh="在 GPU 环境里边玩边蒸馏" data-en="Distilled on the fly inside the GPU environment"></p>
+  </div>
+  <div class="box" style="left:610px;top:494px;width:420px;height:108px;background:#fff8dc">
+    <h4 data-zh="学生模型" data-en="Student model"></h4>
+    <p data-zh="512,940 参数 · 一个模型覆盖 63 名英雄" data-en="512,940 parameters · one model for 63 heroes"></p>
+  </div>
+
+  <div class="box" style="left:1130px;top:146px;width:400px;height:150px">
+    <h4 data-zh="定点化导出" data-en="Fixed-point export"></h4>
+    <p data-zh="权重写入地图 Mod，前向推理用星际 2 Galaxy 脚本实现" data-en="Weights written into the map mod; inference re-implemented in StarCraft II Galaxy script"></p>
+  </div>
+  <div class="box" style="left:1130px;top:330px;width:400px;height:130px">
+    <h4 data-zh="游戏内本地运行" data-en="Runs locally in game"></h4>
+    <p data-zh="无需联网、无 API 调用" data-en="No network, no API calls"></p>
+  </div>
+  <div class="box" style="left:1130px;top:494px;width:400px;height:108px">
+    <h4 data-zh="五档难度" data-en="Five difficulty levels"></h4>
+    <p data-zh="同一模型，低难度按概率选择次优动作" data-en="One model; lower levels sample near-best actions"></p>
+  </div>
+
+  <svg class="wires" width="1600" height="720" fill="none" stroke="#17132e" stroke-width="3">
+    <defs><marker id="a1" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto"><path d="M0,1 L13,7 L0,13 z" fill="#17132e" stroke="none"/></marker></defs>
+    <g marker-end="url(#a1)">
+      <path d="M260 322 V344"/><path d="M300 344 V322"/>
+      <path d="M516 230 H604"/>
+      <path d="M820 322 V344"/><path d="M820 466 V488"/>
+      <path d="M1036 548 H1080 V222 H1124"/>
+      <path d="M1330 302 V324"/><path d="M1330 466 V488"/>
+    </g>
+  </svg>
+  <div class="note" style="left:56px;top:650px" data-zh="单张 RTX 5090：PPO 训练约 25 万环境步/秒（含学习器）" data-en="Single RTX 5090: ~250k environment steps/s during PPO, learner included"></div>
+</section>
+
+<!-- 2. architecture -->
+<section class="fig" id="architecture" style="width:1600px;height:900px">
+  <div class="title" data-zh="学生模型结构" data-en="Student network"></div>
+  <div class="note" style="left:56px;top:86px;font-size:17px" data-zh="每个卡位一个 token 的 Transformer · 512,940 参数" data-en="A Transformer with one token per card slot · 512,940 parameters"></div>
+  <div class="sec" style="left:56px;top:136px" data-zh="① 输入编码" data-en="① Input encoders"></div>
+  <div class="sec" style="left:770px;top:136px" data-zh="② 编码器" data-en="② Encoder"></div>
+  <div class="sec" style="left:1200px;top:136px" data-zh="③ 读出与动作头" data-en="③ Readout and action heads"></div>
+
+  <div class="n" style="left:56px;top:176px;width:380px;height:118px"><b data-zh="全局 token ×1" data-en="Global token ×1"></b><br><span data-zh="全局特征 409 · 英雄 Emb 65×32 + 菜单用途 Emb 27×32 · 13 个扩展包标志" data-en="409 global features · hero Emb 65×32 + menu purpose Emb 27×32 · 13 pack flags"></span></div>
+  <div class="n op" style="left:452px;top:176px;width:280px;height:118px">Linear 454 → 128<br><span data-zh="+ 英雄状态 308→32→128" data-en="+ hero state 308→32→128"></span><br><span data-zh="+ 奖励行 80×(32+4)→32→128" data-en="+ reward rows 80×(32+4)→32→128"></span></div>
+
+  <div class="n" style="left:56px;top:310px;width:380px;height:62px"><b data-zh="商店 ×8 / 暂存 ×6" data-en="Shop ×8 / hand ×6"></b><br><span data-zh="卡牌 Emb 301×32" data-en="Card Emb 301×32"></span></div>
+  <div class="n op" style="left:452px;top:310px;width:280px;height:62px">Linear 32 → 128 · tanh</div>
+
+  <div class="n" style="left:56px;top:388px;width:380px;height:226px"><b data-zh="场上卡牌 ×7（主要表征）" data-en="Board cards ×7 (main state)"></b>
+    <div class="row"><span data-zh="卡牌状态数值" data-en="Card state numbers"></span><span class="d">95</span></div>
+    <div class="row"><span data-zh="单位构成：243 类计数 → Emb 32，按占比与 log(1+n) 加权" data-en="Unit mix: 243 unit-type counts → Emb 32, weighted by share and log(1+n)"></span><span class="d">64</span></div>
+    <div class="row"><span data-zh="卡牌 Emb" data-en="Card Emb"></span><span class="d">32</span></div>
+    <div class="row"><span data-zh="融合成分 ×4 → 共享卡牌 Emb（经成分投影）" data-en="Merged components ×4 → shared card Emb (via component projection)"></span><span class="d">4×32</span></div></div>
+  <div class="n op" style="left:452px;top:388px;width:280px;height:226px">Concat 223<br>↓<br>Linear 128<br><span data-zh="+ 成分投影 128→128" data-en="+ component projection 128→128"></span><br>↓ tanh<br>Linear 128 · tanh</div>
+
+  <div class="n" style="left:56px;top:630px;width:380px;height:118px"><b data-zh="待选项 ×10（发现 / 升级菜单）" data-en="Menu options ×10 (discover / upgrade)"></b><br><span data-zh="卡牌 Emb 32 + 8 维选项特征" data-en="Card Emb 32 + 8 option features"></span></div>
+  <div class="n op" style="left:452px;top:630px;width:280px;height:118px">Concat 40 → Linear 128 · tanh</div>
+
+  <div class="tok" style="top:176px;height:118px;background:var(--yellow)">1</div>
+  <div class="tok" style="top:310px;height:62px;background:var(--pink)">14</div>
+  <div class="tok" style="top:388px;height:226px;background:var(--lilac)">7</div>
+  <div class="tok" style="top:630px;height:118px;background:var(--mint)">10</div>
+  <div class="note" style="left:752px;top:760px;width:90px;text-align:center;font-weight:800;color:var(--ink)">32×128</div>
+
+  <div class="tf"><div class="t">Transformer<br>(Pre-LN)</div>
+    <div class="l">LayerNorm</div>
+    <div class="l a" data-zh="多头自注意力 4 头 × 32" data-en="Self-attention 4 heads × 32"></div>
+    <div class="l r" data-zh="⊕ 残差" data-en="⊕ residual"></div>
+    <div class="l">LayerNorm</div>
+    <div class="l a">FFN 128→128→128 · GELU</div>
+    <div class="l r" data-zh="⊕ 残差" data-en="⊕ residual"></div>
+    <div class="x">×2</div></div>
+  <div class="n op" style="left:860px;top:560px;width:290px;height:44px">Final LayerNorm</div>
+  <div class="note" style="left:860px;top:620px;width:300px" data-zh="+ 可学习位置嵌入 32×128<br>空格子在注意力中被掩码" data-en="+ learned position embedding 32×128<br>empty slots are masked out of attention"></div>
+
+  <div class="n k" style="left:1200px;top:176px;width:344px;height:110px"><b data-zh="读出向量 c ∈ ℝ¹²⁸" data-en="Readout c ∈ ℝ¹²⁸"></b><br><span data-zh="[全局 ; 各组均值 ×4 ; 占用率 ×4]<br>644 → 128 → LayerNorm → GELU" data-en="[global ; 4 group means ; 4 occupancies]<br>644 → 128 → LayerNorm → GELU"></span></div>
+  <div class="n k" style="left:1200px;top:310px;width:166px;height:150px"><b data-zh="局部打分头" data-en="Local scorer"></b><br><span data-zh="[c ; 目标格 ; 全局 ; 类型 Emb 16]<br>400 → 128 → 1" data-en="[c ; target slot ; global ; kind Emb 16]<br>400 → 128 → 1"></span></div>
+  <div class="n k" style="left:1378px;top:310px;width:166px;height:150px"><b data-zh="类型头 14 类" data-en="Kind head (14)"></b><br><span data-zh="Linear(c) + 组内证据 (max, logsumexp)" data-en="Linear(c) + in-group evidence (max, logsumexp)"></span></div>
+  <div class="n" style="left:1200px;top:484px;width:344px;height:76px;text-align:center"><b>log π(a) = log p(kind) + log p(a | kind)</b><br><span style="font-size:13px;color:var(--grey)" data-zh="非法动作 logit 置为 −∞ · 价值头 Linear c→1 仅用于训练" data-en="illegal actions masked to −∞ · value head Linear c→1 is training-only"></span></div>
+  <div class="n" style="left:1200px;top:584px;width:344px;height:164px"><b data-zh="65 个动作 · 14 类" data-en="65 actions · 14 kinds"></b>
+    <div class="chips" data-zh="&lt;span&gt;购买&lt;em&gt;8&lt;/em&gt;&lt;/span&gt;&lt;span&gt;暂存&lt;em&gt;8&lt;/em&gt;&lt;/span&gt;&lt;span&gt;出售&lt;em&gt;7&lt;/em&gt;&lt;/span&gt;&lt;span&gt;升级卡&lt;em&gt;7&lt;/em&gt;&lt;/span&gt;&lt;span&gt;调位置&lt;em&gt;7&lt;/em&gt;&lt;/span&gt;&lt;span&gt;打出&lt;em&gt;6&lt;/em&gt;&lt;/span&gt;&lt;span&gt;卖暂存&lt;em&gt;6&lt;/em&gt;&lt;/span&gt;&lt;span&gt;选项&lt;em&gt;10&lt;/em&gt;&lt;/span&gt;&lt;span&gt;确认、技能、刷新、升本、冻结、结束&lt;em&gt;各 1&lt;/em&gt;&lt;/span&gt;" data-en="&lt;span&gt;buy&lt;em&gt;8&lt;/em&gt;&lt;/span&gt;&lt;span&gt;hold&lt;em&gt;8&lt;/em&gt;&lt;/span&gt;&lt;span&gt;sell&lt;em&gt;7&lt;/em&gt;&lt;/span&gt;&lt;span&gt;upgrade&lt;em&gt;7&lt;/em&gt;&lt;/span&gt;&lt;span&gt;move&lt;em&gt;7&lt;/em&gt;&lt;/span&gt;&lt;span&gt;play&lt;em&gt;6&lt;/em&gt;&lt;/span&gt;&lt;span&gt;sell held&lt;em&gt;6&lt;/em&gt;&lt;/span&gt;&lt;span&gt;option&lt;em&gt;10&lt;/em&gt;&lt;/span&gt;&lt;span&gt;confirm, skill, reroll, tier-up, freeze, end&lt;em&gt;1 each&lt;/em&gt;&lt;/span&gt;"></div></div>
+
+  <svg class="wires" width="1600" height="900" fill="none" stroke="#17132e" stroke-width="2.5">
+    <defs><marker id="a2" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto"><path d="M0,1 L11,6 L0,11 z" fill="#17132e" stroke="none"/></marker></defs>
+    <g marker-end="url(#a2)">
+      <path d="M436 235 H448"/><path d="M436 341 H448"/><path d="M436 501 H448"/><path d="M436 689 H448"/>
+      <path d="M732 235 H766"/><path d="M732 341 H766"/><path d="M732 501 H766"/><path d="M732 689 H766"/>
+      <path d="M810 460 H856"/><path d="M1005 534 V556"/>
+      <path d="M1150 582 H1174 V231 H1196"/>
+      <path d="M1283 286 V306"/><path d="M1461 286 V306"/><path d="M1283 460 V480"/><path d="M1461 460 V480"/><path d="M1372 560 V580"/>
+    </g>
+  </svg>
+
+  <div class="stats">
+    <div><b>512,940</b><span data-zh="学生参数" data-en="student parameters"></span></div>
+    <div><b>711,180</b><span data-zh="每个老师参数（3 层，FFN 256）" data-en="per teacher (3 layers, FFN 256)"></span></div>
+    <div><b>32 × 128</b><span data-zh="token 数 × 维度" data-en="tokens × width"></span></div>
+    <div><b>65 / 14</b><span data-zh="动作 / 类型" data-en="actions / kinds"></span></div>
+    <div><b>64 / 63</b><span data-zh="英雄 ID / 已启用英雄" data-en="hero IDs / enabled heroes"></span></div>
+  </div>
+</section>
+
+<!-- 3. difficulty -->
+<section class="fig" id="difficulty" style="width:1600px;height:680px">
+  <div class="title" data-zh="同一模型，五档难度" data-en="One model, five difficulty levels"></div>
+  <div class="note" style="left:56px;top:86px;font-size:17px" data-zh="第 15 回合阵容战力，4,032 局配对评测（63 名英雄 × 64 局），误差线为 ±2 标准误" data-en="Round-15 board power, 4,032 paired games (63 heroes × 64), error bars ±2 SE"></div>
+  <svg id="chart" width="1000" height="520" style="position:absolute;left:40px;top:130px"></svg>
+  <div class="box" style="left:1080px;top:160px;width:460px;height:210px">
+    <h4 data-zh="怎样降低难度" data-en="How lower levels play weaker"></h4>
+    <p data-zh="第 3 回合起，当最优动作是买卡、暂存、刷新或升本时，以 (1 − 强度) 的概率改为从同类发展动作的前 12 个候选（logit 距最优 ≤ 14，温度 80）中抽样；每回合最多替换 12 次。强度 = (等级 − 1) / 4。" data-en="From round 3, when the best action is buy, hold, reroll or tier-up, with probability 1 − strength it is replaced by a sample from the top 12 development actions within 14 logits of the best (temperature 80); at most 12 replacements per round. Strength = (level − 1) / 4."></p>
+  </div>
+  <div class="box" style="left:1080px;top:400px;width:460px;height:160px">
+    <h4 data-zh="不降级的动作" data-en="Never degraded"></h4>
+    <p data-zh="出售、打出、布阵、选项、技能、冻结和结束回合始终取最优；5 级为纯 argmax。" data-en="Selling, playing, positioning, menu options, skills, freeze and end turn always take the best action; level 5 is pure argmax."></p>
+  </div>
+</section>
+
+<script>
+const q = new URLSearchParams(location.search), lang = q.get('lang') || 'zh';
+document.getElementById(q.get('f') || 'pipeline').classList.add('on');
+document.querySelectorAll('[data-zh]').forEach(e => e.innerHTML = e.dataset[lang]);
+document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+// Released student, configs/deployment/difficulty_settings.json, seed 20261029.
+const rows = [[1, 84526, 475], [2, 106135, 482], [3, 127583, 495], [4, 145251, 498], [5, 166173, 529]];
+const svg = document.getElementById('chart'), NS = 'http://www.w3.org/2000/svg';
+const W = 1000, H = 520, L = 110, B = 460, T = 30, max = 180000;
+const y = v => B - (B - T) * v / max;
+const add = (tag, attrs, text) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; svg.appendChild(e); return e; };
+for (let v = 0; v <= max; v += 30000) {
+  add('line', { x1: L, x2: W - 20, y1: y(v), y2: y(v), stroke: v ? '#e3ded1' : '#17132e', 'stroke-width': v ? 1 : 2 });
+  add('text', { x: L - 14, y: y(v) + 6, 'text-anchor': 'end', 'font-size': 16, fill: '#6b6680' }, v ? (v / 1000) + 'k' : '0');
+}
+const ramp = ['#cfc6ff', '#ab9bff', '#8a70ff', '#6a4cf6', '#4a2bd6'];
+const bw = 110, gap = (W - 20 - L - 5 * bw) / 5;
+rows.forEach(([lvl, p, se], i) => {
+  const x = L + gap / 2 + i * (bw + gap);
+  add('path', { d: `M${x},${B} V${y(p) + 4} q0,-4 4,-4 H${x + bw - 4} q4,0 4,4 V${B} Z`, fill: ramp[i] });
+  add('line', { x1: x + bw / 2, x2: x + bw / 2, y1: y(p + 2 * se), y2: y(p - 2 * se), stroke: '#17132e', 'stroke-width': 2 });
+  add('text', { x: x + bw / 2, y: y(p) - 14, 'text-anchor': 'middle', 'font-size': 22, 'font-weight': 800, fill: '#17132e' }, (100 * p / rows[4][1]).toFixed(1) + '%');
+  add('text', { x: x + bw / 2, y: B + 30, 'text-anchor': 'middle', 'font-size': 18, 'font-weight': 700, fill: '#17132e' }, (lang === 'zh' ? lvl + ' 级' : 'Level ' + lvl));
+  add('text', { x: x + bw / 2, y: B + 52, 'text-anchor': 'middle', 'font-size': 15, fill: '#6b6680' }, (p / 1000).toFixed(1) + 'k');
+});
+</script>
+</body></html>

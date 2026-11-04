@@ -1,0 +1,25 @@
+// Reads the validated component ranges. The remaining global context must be
+// supplied before calling N5Forward; this is not yet the full snapshot entry.
+bool N5ReadNativeComponents (int player) {
+    int row=0;
+    int actual;
+    int model;
+    while(row<14) {
+        actual=gv_card_templates_of_players_in_shop[player][row+1];
+        model=0;
+        if(actual!=0) {
+            model=N4ModelTemplate(actual);
+            if(model<=0 || model>=301) { n4_adapterError="entity shop template";return false; }
+        }
+        n5_templates[row]=model;row+=1;
+    }
+    N5ReadNativeScalars(player);
+    if(!N5ReadNativeHero(player) || !N5ReadNativeBoard(player) || !N5ReadNativeUnitCounts(player)) { return false; }
+    N5NormalizeBoard();
+    N5ReadNativeDescriptors();
+    N5ReadNativeBoardEconomy();
+    N5ReadNativePrices(player);
+    N5ReadNativeOperations(player);
+    if(!N5ReadNativeTarget(player) || !N5ReadNativeSelection(player) || !N5ReadNativeGlobalCounts(player)) { return false; }
+    return N5ReadNativeMenu(player);
+}

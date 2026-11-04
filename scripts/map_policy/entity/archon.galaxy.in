@@ -1,0 +1,62 @@
+int[17] n5_archonSourceInstance;
+
+bool N5ArchonPair (int player,int first,int second) {
+    if(first<1 || first>7 || second<1 || second>7 || AbsI(first-second)!=1) { return false; }
+    return gv_cards_of_players[player][first].lv_index!=0 && gv_cards_of_players[player][second].lv_index!=0
+        && !gv_cards_of_players[player][first].lv_evolved && !gv_cards_of_players[player][second].lv_evolved
+        && gv_cards_of_players[player][first].lv_race!=gv_cards_of_players[player][second].lv_race;
+}
+
+bool N5ArchonTarget (int player,int slot) {
+    int source=n4_heroSource[player];
+    if(n4_heroStage[player]==16) {
+        return N5ArchonPair(player,source,slot)
+            && gv_cards_of_players[player][source].lv_location2==n5_archonSourceInstance[player];
+    }
+    return N5ArchonPair(player,slot,slot-1) || N5ArchonPair(player,slot,slot+1);
+}
+
+bool N5ArchonAvailable (int player) {
+    int slot=1;
+    if(N5NativeHeroId(player)!=49 || gv_角色技能已禁用[player][1]) { return false; }
+    while(slot<=7) { if(N5ArchonTarget(player,slot)) { return true; } slot+=1; }
+    return false;
+}
+
+void N5ArchonMask (int player) {
+    int i=0;
+    if(n4_heroStage[player]==15 || n4_heroStage[player]==16) {
+        while(i<88) { n4_mask[i]=false;i+=1; }
+        i=1;while(i<=7) { n4_mask[33+i]=N5ArchonTarget(player,i);i+=1; }
+    } else { n4_mask[86]=N5ArchonAvailable(player); }
+}
+
+bool N5CommitArchon (int player,int action) {
+    int slot=action-33;
+    int source=n4_heroSource[player];
+    if(!N4VersionShopping(player) || !N4ControlsPlayer(player) || N5NativeHeroId(player)!=49) { return false; }
+    if(action==86 && n4_heroStage[player]==0 && N5ArchonAvailable(player)) {
+        n4_heroStage[player]=15;n4_heroSource[player]=0;n5_archonSourceInstance[player]=0;return true;
+    }
+    if(slot<1 || slot>7 || !N5ArchonTarget(player,slot)) { return false; }
+    if(n4_heroStage[player]==15) {
+        gv_玩家已选择的卡牌[player]=slot;gv_玩家已选择的陈列商品[player]=0;
+        N4InvokeHero(player);
+        if(!gv_应用效果中[player] || gv_效果发起卡[player]!=slot) {
+            n4_adapterError="archon native selector did not open";return false;
+        }
+        n4_heroSource[player]=slot;n4_heroStage[player]=16;
+        n5_archonSourceInstance[player]=gv_cards_of_players[player][slot].lv_location2;
+        return true;
+    }
+    if(n4_heroStage[player]==16 && gv_应用效果中[player] && gv_效果发起卡[player]==source) {
+        gf_应用效果对话框按钮监听事件(player,gv_应用效果按钮[player][slot]);
+        if(!gv_角色技能已禁用[player][1] || gv_cards_of_players[player][slot].lv_index!=0
+            || gv_cards_of_players[player][source].lv_index==0) {
+            n4_adapterError="archon native fusion did not complete";return false;
+        }
+        n4_heroStage[player]=0;n4_heroSource[player]=0;n5_archonSourceInstance[player]=0;
+        return true;
+    }
+    return false;
+}

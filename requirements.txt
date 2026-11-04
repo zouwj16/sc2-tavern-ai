@@ -1,0 +1,6 @@
+# CUDA training host (Linux, Python 3.10, CUDA 12.8 driver/toolkit with nvcc).
+--extra-index-url https://download.pytorch.org/whl/cu128
+torch==2.7.1+cu128
+numpy==1.26.4
+psutil==5.9.8
+tensorboard>=2.14

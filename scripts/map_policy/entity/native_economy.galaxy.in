@@ -1,0 +1,23 @@
+int[241] n5_unitEconomic;
+
+// Reuse the already validated full unit counts; no second native unit scan.
+// Frozen values and 200-unit bound prove exact equivalence to CUDA float sums.
+void N5ReadNativeBoardEconomy () {
+    int row=0;
+    int unitIndex;
+    int value;
+    while(row<7) {
+        value=0;
+        if(n5_boardRaw[row][0]!=0) {
+            unitIndex=1;
+            while(unitIndex<241) {
+                value+=n5_counts[row][unitIndex]*n5_unitEconomic[unitIndex];
+                unitIndex+=1;
+            }
+        }
+        n5_features[347+row]=N5NormalizeInt(value);
+        n5_features[370+row]=N5NormalizeInt(BoolToInt(n5_boardGuard[row]));
+        n5_features[377+row]=N5NormalizeInt(BoolToInt(n5_boardDark[row]));
+        row+=1;
+    }
+}

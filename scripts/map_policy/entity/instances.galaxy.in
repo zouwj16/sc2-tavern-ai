@@ -1,0 +1,23 @@
+int[17] n5_nextBoardInstance;
+
+string N5BoardInstanceKey (int player,int actual) {
+    return "N5/board-instance/"+IntToString(player)+"/"+IntToString(actual);
+}
+
+void N5RegisterBoardInstance (int player,int actual) {
+    string key;
+    if(player<1 || player>16 || actual<=0) { return; }
+    key=N5BoardInstanceKey(player,actual);
+    if(DataTableGetInt(true,key)>0) { return; }
+    n5_nextBoardInstance[player]+=1;
+    DataTableSetInt(true,key,n5_nextBoardInstance[player]);
+}
+
+int N5LocalBoardInstance (int player,int actual) {
+    int value;
+    if(actual==0) { return 0; }
+    if(player<1 || player>16 || actual<0) { return -1; }
+    value=DataTableGetInt(true,N5BoardInstanceKey(player,actual));
+    if(value<=0) { return -1; }
+    return value;
+}

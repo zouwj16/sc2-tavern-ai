@@ -1,0 +1,39 @@
+int N5ShopDiscount (int player,int hero,int slot) {
+    if(hero==47) { return BoolToInt(gv_阿尔达瑞斯技能有效[player][slot]); }
+    if(hero==38) {
+        if(gf_playerToHeroId(player,1)==ge_角色id_解放者防卫模式) { return 1; }
+        return -1;
+    }
+    if(hero==43) {
+        return BoolToInt(gv_飞蛇上次生效回合[player]<gv_回合数
+            && !gv_购买过的卡牌模板[player][gv_card_templates_of_players_in_shop[player][slot]]);
+    }
+    if(hero==21) { return 2*BoolToInt(!gv_角色技能已禁用[player][1]); }
+    if(hero==7) {
+        return BoolToInt(gf_卡牌模板拥有某个子特效字符串(gv_card_templates_of_players_in_shop[player][slot],gv__定点部署));
+    }
+    return 0;
+}
+
+int N5Quote (int player,int slot,bool triple) {
+    int price;
+    if(slot<1 || slot>8 || gv_card_templates_of_players_in_shop[player][slot]==0) { return 0; }
+    price=gv_玩家目前卡牌价格不包括三连每次购买完之后就恢复为3[player];
+    if(triple) { price=gv_玩家目前三连价格每次购买完之后就恢复为3[player]; }
+    return MaxI(0,price-N5ShopDiscount(player,N5NativeHeroId(player),slot));
+}
+
+void N5ReadNativePrices (int player) {
+    int hero=N5NativeHeroId(player);
+    int slot=1;
+    int discount;
+    while(slot<=8) {
+        n5_features[353+slot]=0;n5_features[361+slot]=0;
+        if(gv_card_templates_of_players_in_shop[player][slot]!=0) {
+            discount=N5ShopDiscount(player,hero,slot);
+            n5_features[353+slot]=N5NormalizeInt(MaxI(0,gv_玩家目前卡牌价格不包括三连每次购买完之后就恢复为3[player]-discount));
+            n5_features[361+slot]=N5NormalizeInt(MaxI(0,gv_玩家目前三连价格每次购买完之后就恢复为3[player]-discount));
+        }
+        slot+=1;
+    }
+}

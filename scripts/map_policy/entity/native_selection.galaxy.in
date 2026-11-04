@@ -1,0 +1,31 @@
+// CUDA preserves the previous selection payload after active becomes false.
+// Capture before committing the selection; do not read another hero's reused UI.
+int[17][9] n5_selectionMemory;
+
+bool N5ReadNativeSelection (int player) {
+    bool active=gv_选择场上位置中[player] && n4_heroStage[player]!=4;
+    int slot=1;
+    int model;
+    int origin;
+    int value;
+    if(active) {
+        if(!gv_定点部署中[player]) { n4_adapterError="entity unknown position selector";return false; }
+        model=N4ModelTemplate(gv_部署卡牌模板索引[player]);
+        origin=gv_当前定点部署的商店位置索引[player];
+        if(model<=0 || model>300 || (origin!=-1 && (origin<1 || origin>14))) {
+            n4_adapterError="entity deployment identity";return false;
+        }
+        while(slot<=7) {
+            value=gv_选择场上位置按钮设定[player][slot];
+            if(value<0 || value>2) { n4_adapterError="entity deployment button";return false; }
+            slot+=1;
+        }
+        n5_selectionMemory[player][0]=model;n5_selectionMemory[player][1]=origin;
+        slot=1;while(slot<=7) { n5_selectionMemory[player][slot+1]=gv_选择场上位置按钮设定[player][slot];slot+=1; }
+    }
+    n5_features[4]=N5NormalizeInt(BoolToInt(active));
+    n5_features[8]=N5NormalizeInt(n5_selectionMemory[player][0]);
+    n5_features[9]=N5NormalizeInt(n5_selectionMemory[player][1]);
+    slot=1;while(slot<=7) { n5_features[305+slot]=N5NormalizeInt(n5_selectionMemory[player][slot+1]);slot+=1; }
+    return true;
+}

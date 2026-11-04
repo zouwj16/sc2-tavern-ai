@@ -1,0 +1,70 @@
+// Raw integers; normalization is a separate, independently checked step.
+int[7][95] n5_boardRaw;
+bool[7] n5_boardGuard;
+bool[7] n5_boardDark;
+
+bool N5ReadNativeBoard (int player) {
+    int row=0;
+    int slot;
+    int i;
+    int j;
+    int model;
+    int behavior;
+    int upgrade;
+    while(row<7) {
+        slot=row+1;
+        i=0;while(i<95) { n5_boardRaw[row][i]=0;i+=1; }
+        n5_templates[14+row]=0;
+        n5_boardGuard[row]=false;n5_boardDark[row]=false;
+        i=0;while(i<4) { n5_templates[31+row*4+i]=0;i+=1; }
+        if(gv_cards_of_players[player][slot].lv_index!=0) {
+            model=N4ModelTemplate(gv_cards_of_players[player][slot].lv_index);
+            if(gv_cards_of_players[player][slot].lv_index<0) {
+                if(gv_cards_of_players[player][slot].lv_index < -3) { n4_adapterError="entity derived card id";return false; }
+                model=0;
+            } else if(model<=0 || model>=301) { n4_adapterError="entity board template";return false; }
+            if(gv_cards_of_players[player][slot].lv_units<0 || gv_cards_of_players[player][slot].lv_units>200
+                || gv_cards_of_players[player][slot].lv_effects<0 || gv_cards_of_players[player][slot].lv_effects>10) {
+                n4_adapterError="entity board capacity";return false;
+            }
+            if(!N4DecodeCard(player,gv_cards_of_players[player][slot]) || !N5ReadRoles()) { return false; }
+            behavior=N5NativeBehavior(n4_behavior);
+            if(behavior<0) { n4_adapterError="entity board behavior";return false; }
+            n5_templates[14+row]=model;
+            n5_boardGuard[row]=n4_guard;n5_boardDark[row]=n4_dark;
+            n5_boardRaw[row][0]=1;
+            n5_boardRaw[row][1]=gv_cards_of_players[player][slot].lv_star;
+            n5_boardRaw[row][2]=gv_cards_of_players[player][slot].lv_race;
+            n5_boardRaw[row][3]=gv_cards_of_players[player][slot].lv_Identify;
+            n5_boardRaw[row][4]=gv_cards_of_players[player][slot].lv_Identify2;
+            n5_boardRaw[row][5]=BoolToInt(gv_cards_of_players[player][slot].lv_evolved)
+                +2*BoolToInt(gv_cards_of_players[player][slot].lv_evolved2)
+                +4*BoolToInt(gv_cards_of_players[player][slot].lv_evolved3)
+                +8*BoolToInt(gv_cards_of_players[player][slot].lv_unitType3)
+                +16*BoolToInt(gv_cards_of_players[player][slot].lv_units2);
+            n5_boardRaw[row][6]=behavior;
+            n5_boardRaw[row][7]=gv_cards_of_players[player][slot].lv_units;
+            i=0;while(i<21) { n5_boardRaw[row][8+i]=gv_cards_of_players[player][slot].lv_customValue1[i];i+=1; }
+            n5_boardRaw[row][29]=gv_cards_of_players[player][slot].lv_customValue2;
+            n5_boardRaw[row][30]=gv_cards_of_players[player][slot].lv_customValue3;
+            n5_boardRaw[row][31]=gv_cards_of_players[player][slot].lv_customValue4;
+            n5_boardRaw[row][32]=gv_cards_of_players[player][slot].lv_customValue5;
+            n5_boardRaw[row][33]=gv_cards_of_players[player][slot].lv_customValue6;
+            i=1;
+            while(i<=gv_cards_of_players[player][slot].lv_effects) {
+                upgrade=gv_cards_of_players[player][slot].lv_effect[i];
+                if(upgrade<0 || upgrade>40) { n4_adapterError="entity board upgrade";return false; }
+                n5_boardRaw[row][34+upgrade]+=1;i+=1;
+            }
+            i=0;
+            while(i<n5_roleCount) {
+                n5_templates[31+row*4+i]=n5_roleIds[i];
+                n5_boardRaw[row][75+i*5]=n5_roleIds[i];
+                j=0;while(j<4) { n5_boardRaw[row][76+i*5+j]=n5_roleVariants[i][j];j+=1; }
+                i+=1;
+            }
+        }
+        row+=1;
+    }
+    return true;
+}

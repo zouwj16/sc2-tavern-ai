@@ -1,0 +1,16 @@
+// Presentation only: the real fractional difficulty remains unchanged.
+void N4DifficultyShowBadge () {
+    int player=1;
+    fixed level=gv_SC2NNDifficultyStrength*4.0+1.0;
+    string icon="Assets\\Textures\\ui_battlenet_glue_icons_league_gold.dds";
+    if(level>=1.5) { icon="Assets\\Textures\\ui_battlenet_glue_icons_league_platinum.dds"; }
+    if(level>=2.5) { icon="Assets\\Textures\\ui_battlenet_glue_icons_league_diamond.dds"; }
+    if(level>=3.5) { icon="Assets\\Textures\\ui_battlenet_glue_icons_league_master.dds"; }
+    if(level>=4.5) { icon="Assets\\Textures\\ui_battlenet_glue_icons_league_grandmaster.dds"; }
+    while(player<=8) {
+        gf_添加常驻被动提示(player,"SC2NNDifficulty",
+            StringToText("本局 AI 难度"),FixedToText(level,2)+StringToText(" 级"),
+            icon,"Assets\\Textures\\ui_battlenet_glue_coop_mutators_bountiestooltipbg.dds",false);
+        player+=1;
+    }
+}

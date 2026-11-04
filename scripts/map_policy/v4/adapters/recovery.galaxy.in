@@ -1,0 +1,54 @@
+// Resolve only native pending interactions through the original handlers.
+// This never executes the model or guesses a new hero mechanic.
+bool N4RecoverNativeStep (int player) {
+    int slot=7;
+    int choice;
+    int entry=1;
+    if(gv_应用效果中[player]) {
+        while(slot>=1) {
+            if(slot!=gv_效果发起卡[player] && gv_cards_of_players[player][slot].lv_index!=0 && gv_应用效果按钮[player][slot]!=c_invalidDialogControlId) {
+                gf_应用效果对话框按钮监听事件(player,gv_应用效果按钮[player][slot]); return true;
+            }
+            slot-=1;
+        }
+        gf_应用效果取消(player); return true;
+    }
+    if(gv_选择场上位置中[player]) {
+        slot=1;
+        while(slot<=7) {
+            if(gv_选择场上位置按钮设定[player][slot]>0) { gf_ActSelectPosition(player,slot); return true; }
+            slot+=1;
+        }
+        return false;
+    }
+    choice=N4CurrentChoice(player);
+    if(choice>0 && choice<=30) {
+        while(entry<=gv_所有选择对话框[player][choice].lv_选项数量 && entry<=gv__选项数量上限) {
+            if(gv_所有选择对话框[player][choice].lv_所有选项[entry].lv_接受鼠标) {
+                gv_当前有效的选择对话框索引[player]=choice;
+                gf_选择对话框执行选择(player,choice,entry); return true;
+            }
+            entry+=1;
+        }
+    }
+    return false;
+}
+bool N4RecoverSeat (int player) {
+    int remaining=32;
+    while(n4_recovering[player] && N4VersionShopping(player) && remaining>0) {
+        if(!N4RecoverNativeStep(player)) { break; }
+        n4_recoveryActions[player]+=1; remaining-=1;
+        Wait(0.0,c_timeGame);
+    }
+    n4_recovering[player]=false;
+    BankValueSetFromInt(n4_bank,"recovery_actions",IntToString(player),n4_recoveryActions[player]);
+    BankSave(n4_bank);
+    return true;
+}
+RECOVERY_CALLBACKS
+void N4BeginRecovery (int player) {
+    if(n4_recovering[player]) { return; }
+    n4_heroStage[player]=0; n4_heroSource[player]=0;
+    n4_recovering[player]=true; n4_recoveryStarted[player]=n4_ticks;
+    TriggerExecute(TriggerCreate("N4Recovery"+IntToString(player)),false,false);
+}

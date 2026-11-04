@@ -1,0 +1,186 @@
+// Difficulty mechanics. Voting/state/averaging live in editable GUI functions.
+// This file contains only presentation, event routing and numerical sampling.
+int[17] n4_difficultyDialog;
+int[17] n4_difficultyLabel;
+int[17][6] n4_difficultyButton;
+int[17] n4_difficultySelected;
+int[17] n4_difficultyRng;
+int[17] n4_difficultyRound;
+int[17] n4_difficultyChanges;
+trigger n4_difficultyClick;
+string[6] n4_difficultyNames;
+
+bool N4DifficultyHuman (int player) {
+    return player >= 1 && player <= 8
+        && PlayerType(player) == c_playerTypeUser
+        && PlayerStatus(player) == c_playerStatusActive
+        && !n4_departed[player]
+        && PlayerGroupHasPlayer(gv__有效玩家, player)
+        && PlayerGroupHasPlayer(gv_游玩玩家, player);
+}
+bool N4DifficultyHasAI () {
+    int player = 1;
+    while (player <= 8) {
+        if (PlayerType(player) == c_playerTypeComputer
+            && PlayerGroupHasPlayer(gv__有效玩家, player)) { return true; }
+        player += 1;
+    }
+    return false;
+}
+void N4DifficultyRefresh () {
+    int player = 1;
+    while (player <= 8) {
+        if (n4_difficultyDialog[player] != c_invalidDialogId) {
+            DialogControlSetPropertyAsText(n4_difficultyLabel[player], c_triggerControlPropertyText,
+                PlayerGroupSingle(player), StringToText("平均 ")
+                + FixedToText(gv_SC2NNDifficultyStrength * 4.0 + 1.0, 2) + StringToText(" 级"));
+            // Own choice: the bright frame the hero cards use for the selected hero.
+            DialogControlSetPosition(n4_difficultySelected[player], PlayerGroupSingle(player),
+                c_anchorTopLeft, 210 + (gv_SC2NNDifficultyVote[player] - 1) * 82, 15);
+        }
+        player += 1;
+    }
+}
+void N4DifficultyText (int dialog, int width, int height, int x, int y, text caption, string style) {
+    libNtve_gf_CreateDialogItemLabel(dialog, width, height, c_anchorTopLeft, x, y, caption,
+        Color(100,100,100), false, 2.0);
+    libNtve_gf_SetDialogItemStyle(DialogControlLastCreated(), style, PlayerGroupAll());
+}
+void N4DifficultyCreatePanel (int player) {
+    int dialog;
+    int level = 1;
+    int x;
+    // Bar centred above the hero-selection title (hero dialog top is y=250 with one row of
+    // heroes, y=160 with two) and clear of the race emblems in the top-right corner.
+    DialogCreate(640, 118, c_anchorTop, 0, 10, false);
+    dialog = DialogLastCreated();
+    n4_difficultyDialog[player] = dialog;
+    DialogSetImageVisible(dialog, false);
+    // No backing: floats on the starfield like the hero screen; frames are the tavern's hero-card art.
+    N4DifficultyText(dialog, 160, 40, 34, 23, StringToText("AI 难度"), "_role_name_2");
+    N4DifficultyText(dialog, 160, 28, 34, 67, StringToText(""), "_setting_info");
+    n4_difficultyLabel[player] = DialogControlLastCreated();
+    while (level <= 5) {
+        x = 210 + (level - 1) * 82;
+        DialogControlCreate(dialog, c_triggerControlTypeButton);
+        DialogControlSetSize(DialogControlLastCreated(), PlayerGroupAll(), 64, 64);
+        DialogControlSetPosition(DialogControlLastCreated(), PlayerGroupAll(), c_anchorTopLeft, x, 15);
+        libNtve_gf_SetDialogItemImage(DialogControlLastCreated(), "ui_avatar_button_normal.tga", PlayerGroupAll());
+        libNtve_gf_SetDialogItemImageType(DialogControlLastCreated(), c_triggerImageTypeNormal, PlayerGroupAll());
+        libNtve_gf_SetDialogItemImage2(DialogControlLastCreated(), "ui_avatar_button_hover.tga", PlayerGroupAll());
+        n4_difficultyButton[player][level] = DialogControlLastCreated();
+        // Labels on top of the button do not take mouse input (same as the map's card buttons).
+        N4DifficultyText(dialog, 64, 64, x, 15, IntToText(level), "_countdown");
+        // Word sits below the frame so it never touches the border.
+        N4DifficultyText(dialog, 82, 20, x - 9, 83, StringToText(n4_difficultyNames[level]), "_card_button_label");
+        level += 1;
+    }
+    libNtve_gf_CreateDialogItemImage(dialog, 64, 64, c_anchorTopLeft, 210, 15, StringToText(""),
+        "ui_avatar_selected.tga", c_triggerImageTypeNormal, false, Color(100,100,100), c_triggerBlendModeNormal);
+    n4_difficultySelected[player] = DialogControlLastCreated();
+    DialogSetVisible(dialog, PlayerGroupSingle(player), true);
+}
+void N4DifficultyDestroyPanels () {
+    int player = 1;
+    while (player <= 8) {
+        if (n4_difficultyDialog[player] != c_invalidDialogId) {
+            DialogDestroy(n4_difficultyDialog[player]);
+            n4_difficultyDialog[player] = c_invalidDialogId;
+        }
+        player += 1;
+    }
+    UIDisplayMessage(PlayerGroupAll(), c_messageAreaSubtitle,
+        StringToText("本局 AI 难度：")
+        + FixedToText(gv_SC2NNDifficultyStrength * 4.0 + 1.0, 2)
+        + StringToText(" 级"));
+}
+bool N4DifficultyOnClick (bool testConds, bool runActions) {
+    int player = EventPlayer();
+    int level = 1;
+    if (!runActions || !gv_SC2NNDifficultyVoting || !N4DifficultyHuman(player)) { return true; }
+    while (level <= 5) {
+        if (EventDialogControl() == n4_difficultyButton[player][level]) {
+            gf_SC2NNDifficultyChoose(player, level);
+            return true;
+        }
+        level += 1;
+    }
+    return true;
+}
+void N4DifficultyEvents () {
+    int player = 1;
+    if (n4_difficultyClick != null) { return; }
+    while (player <= 16) {
+        n4_difficultyDialog[player] = c_invalidDialogId;
+        // Independent deterministic stream: never consume the shop/game RNG.
+        n4_difficultyRng[player] = 173 + player * 997;
+        player += 1;
+    }
+    n4_difficultyNames[1] = "最弱";
+    n4_difficultyNames[2] = "较弱";
+    n4_difficultyNames[3] = "标准";
+    n4_difficultyNames[4] = "较强";
+    n4_difficultyNames[5] = "最强";
+    n4_difficultyClick = TriggerCreate("N4DifficultyOnClick");
+    TriggerAddEventDialogControl(n4_difficultyClick, c_playerAny, c_invalidDialogControlId,
+        c_triggerControlEventTypeClick);
+}
+bool N4DifficultyDevelopment (int action) {
+    // Protocol v4: refresh=1, upgrade=2, buy=4..11, reserve=12..19.
+    return action == 1 || action == 2 || (action >= 4 && action < 20);
+}
+fixed N4DifficultyRandom (int player) {
+    // Park-Miller/Schrage: all integer intermediates fit a signed 32-bit value.
+    int high = n4_difficultyRng[player] / 127773;
+    int low = n4_difficultyRng[player] % 127773;
+    int next = 16807 * low - 2836 * high;
+    if (next <= 0) { next += 2147483647; }
+    n4_difficultyRng[player] = next;
+    return IntToFixed(next % 65536) / 65536.0;
+}
+int N4DifficultySelect (int player, int best, int round) {
+    int[18] candidates;
+    fixed[18] weights;
+    int count = 0;
+    int action = 0;
+    int i;
+    int j;
+    fixed total = 0.0;
+    fixed draw;
+    fixed score;
+    if (n4_difficultyRound[player] != round) {
+        n4_difficultyRound[player] = round;
+        n4_difficultyChanges[player] = 0;
+    }
+    if (best < 0 || gv_SC2NNDifficultyStrength >= 1.0 || round < gv_SC2NNDifficultyFirstRound
+        || n4_difficultyChanges[player] >= gv_SC2NNDifficultyMaxChanges || !N4DifficultyDevelopment(best)) { return best; }
+    // GUI parameters control the uniform sampler; ties retain action-number order.
+    while (action < 88) {
+        if (n4_mask[action] && N4DifficultyDevelopment(action)
+            && n4_logits[action] >= n4_logits[best] + gv_SC2NNDifficultyLogFloor) {
+            i = 0;
+            while (i < count && n4_logits[candidates[i]] >= n4_logits[action]) { i += 1; }
+            if (i < gv_SC2NNDifficultyCandidates) {
+                if (count < gv_SC2NNDifficultyCandidates) { count += 1; }
+                j = count - 1;
+                while (j > i) { candidates[j] = candidates[j-1]; j -= 1; }
+                candidates[i] = action;
+            }
+        }
+        action += 1;
+    }
+    if (count < 2) { return best; }
+    i = 0;
+    while (i < count) {
+        score = (n4_logits[candidates[i]] - n4_logits[best]) / gv_SC2NNDifficultyTemperature;
+        weights[i] = N4Exp(score);
+        total += weights[i];
+        i += 1;
+    }
+    draw = N4DifficultyRandom(player);
+    if (draw < gv_SC2NNDifficultyStrength) { return best; }
+    draw = (draw - gv_SC2NNDifficultyStrength) / (1.0 - gv_SC2NNDifficultyStrength) * total;
+    i = 0;
+    while (i < count - 1 && draw >= weights[i]) { draw -= weights[i]; i += 1; }
+    return candidates[i];
+}

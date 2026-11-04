@@ -1,0 +1,61 @@
+bool n5_snapshotReady;
+bool N5ValidateInput () {
+    int i=0;
+    int row;
+    int count;
+    bool legal=false;
+    if(!n5_snapshotReady) { N4Fail("entity snapshot not encoded");return false; }
+    if(n5_actionKind[64]!=13 || n5_actionRow[20]!=15 || n5_actionRow[53]!=22) {
+        N4Fail("entity action coordinates not initialized");return false;
+    }
+    while(i<59) {
+        if(n5_templates[i]<0 || n5_templates[i]>300) { N4Fail("entity template bounds");return false; }
+        i+=1;
+    }
+    row=0;
+    while(row<7) {
+        count=0;i=0;
+        while(i<241) {
+            if(n5_counts[row][i]<0 || n5_counts[row][i]>200) { N4Fail("entity unit count bounds");return false; }
+            count+=n5_counts[row][i];i+=1;
+        }
+        if(count>200 || n5_counts[row][0]!=0) { N4Fail("entity unsupported unit vocabulary");return false; }
+        row+=1;
+    }
+    i=0;
+    while(i<20) {
+        if(n5_menuUnits[i]<0 || n5_menuUnits[i]>241) { N4Fail("entity menu unit bounds");return false; }
+        i+=1;
+    }
+    i=63;
+    while(i<85) { if(n4_mask[i]) { N4Fail("native menu exceeds entity action space");return false; } i+=1; }
+    if(n4_mask[87]) { N4Fail("unsupported native action");return false; }
+    i=0;
+    while(i<65) {
+        if(i==63) { n5_mask[i]=n4_mask[85]; }
+        else if(i==64) { n5_mask[i]=n4_mask[86]; }
+        else { n5_mask[i]=n4_mask[i]; }
+        legal=legal || n5_mask[i];i+=1;
+    }
+    if(!legal) { N4Fail("no legal entity action"); }
+    return legal;
+}
+void N5Forward () {
+    int action=0;
+    int count=0;
+    int only=-1;
+    n4_selected=-1;
+    if(!N5ValidateInput() || n4_failed || n4_cancelled) { return; }
+    while(action<88) { if(n4_mask[action]) { count+=1;only=action; } action+=1; }
+    if(count==1) {
+        action=0;while(action<88) { n4_logits[action]=-100000.0;action+=1; }
+        n4_logits[only]=0.0;n4_selected=only;n4_forcedDecisions+=1;return;
+    }
+    if(N5ResultFetch() || n4_failed || n4_cancelled) { return; }
+    n5_resultStartedEpoch=n5_modelEpoch;
+    n4_fullDecisions+=1;
+    N5Encode();
+    if(!n4_failed && !n4_cancelled) { N5Transform(); }
+    if(!n4_failed && !n4_cancelled) { N5Heads(); }
+    N5ResultStore();
+}

@@ -1,0 +1,7 @@
+# CPU-only unit tests and offline tools (checkpoints, map policy export). No GPU or nvcc required.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.7.1+cpu
+numpy==1.26.4
+psutil==5.9.8
+tensorboard>=2.14
+pytest>=7

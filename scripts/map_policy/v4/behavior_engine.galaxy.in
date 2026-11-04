@@ -1,0 +1,156 @@
+int n4_behaviorCase;
+int n4_behaviorErrors;
+string n4_behaviorFirst;
+int n4_behaviorPulse;
+int n4_behaviorLastPulse;
+int n4_behaviorIdle;
+int n4_behaviorExpectedAction;
+bool n4_behaviorComplete;
+int n4_behaviorMismatches;
+int n4_behaviorPolicyMatches;
+string n4_behaviorStage;
+void N4BehaviorStage (string stage) {
+    n4_behaviorStage=stage; n4_behaviorPulse+=1;
+    BankValueSetFromInt(n4_bank,"driver","case",n4_behaviorCase);
+    BankValueSetFromString(n4_bank,"driver","stage",stage);
+    BankSave(n4_bank);
+}
+bool N4BehaviorWatch (bool testConds, bool runActions) {
+    if(!runActions || n4_behaviorComplete) { return true; }
+    if(n4_behaviorLastPulse==n4_behaviorPulse) { n4_behaviorIdle+=1; } else { n4_behaviorIdle=0; }
+    n4_behaviorLastPulse=n4_behaviorPulse;
+    if(n4_behaviorIdle>80) { N4Fail("test driver aborted: "+n4_behaviorStage); N4Status(-1); n4_behaviorComplete=true; }
+    return true;
+}
+void N4BehaviorStart () {
+    timer watchdog=TimerCreate();
+    trigger watch=TriggerCreate("N4BehaviorWatch");
+    TriggerAddEventTimer(watch,watchdog); TimerStart(watchdog,0.25,true,c_timeGame);
+    TriggerExecute(TriggerCreate("N4BehaviorLoop"),false,false);
+}
+int N4BehaviorRaw (fixed value) {
+    int whole=FixedToInt(value);
+    return whole*4096+FixedToInt((value-IntToFixed(whole))*4096.0);
+}
+void N4BehaviorInt (int actual, int expected, string field) {
+    if(actual!=expected) {
+        if(n4_behaviorErrors<12) { BankValueSetFromString(n4_bank,"behavior"+IntToString(n4_behaviorCase),"state_error"+IntToString(n4_behaviorErrors),field+":"+IntToString(actual)+"/"+IntToString(expected)); }
+        n4_behaviorErrors+=1; if(n4_behaviorFirst=="") { n4_behaviorFirst=field+":"+IntToString(actual)+"/"+IntToString(expected); }
+    }
+}
+void N4BehaviorString (string actual, string expected, string field) {
+    if(StringSub(field,1,8)=="program/") { actual=N4Canonical(actual); expected=N4Canonical(expected); }
+    if(actual!=expected) {
+        if(n4_behaviorErrors<12) {
+            BankValueSetFromString(n4_bank,"behavior"+IntToString(n4_behaviorCase),"state_error"+IntToString(n4_behaviorErrors),field+":string mismatch");
+            BankValueSetFromString(n4_bank,"behavior"+IntToString(n4_behaviorCase),"actual"+IntToString(n4_behaviorErrors),actual);
+            BankValueSetFromString(n4_bank,"behavior"+IntToString(n4_behaviorCase),"expected"+IntToString(n4_behaviorErrors),expected);
+        }
+        n4_behaviorErrors+=1; if(n4_behaviorFirst=="") { n4_behaviorFirst=field+":string mismatch"; }
+    }
+}
+void N4BehaviorFixed (int actual, int expected, string field) {
+    if(AbsI(actual-expected)>8) { N4BehaviorInt(actual,expected,field); }
+}
+void N4BehaviorCommit (int action) {
+    int before=n4_applied[1];
+    string section="before"+IntToString(n4_behaviorCase)+"a"+IntToString(action);
+    if(n4_failed) { return; }
+    if(!N4ReadSnapshot(1)) { N4Fail("pre-action snapshot: "+n4_adapterError); return; }
+    BankValueSetFromInt(n4_bank,section,"legal",BoolToInt(n4_mask[action]));
+    BankValueSetFromInt(n4_bank,section,"pending",BoolToInt(n4_pending));
+    BankValueSetFromInt(n4_bank,section,"position",BoolToInt(gv_选择场上位置中[1]));
+    BankValueSetFromInt(n4_bank,section,"selectedShop",gv_玩家已选择的陈列商品[1]);
+    BankValueSetFromInt(n4_bank,section,"position1",gv_选择场上位置按钮设定[1][1]);
+    BankSave(n4_bank);
+    if(!n4_mask[action]) { N4Fail("pre-action illegal: "+IntToString(action)); return; }
+    n4_behaviorAction=action; N4Decision(false,true);
+    Wait(0.0625,c_timeGame);
+    if(n4_failed || n4_applied[1]!=before+1) {
+        n4_behaviorErrors+=1;
+        if(n4_behaviorFirst=="") { n4_behaviorFirst="commit "+IntToString(action)+": "+n4_reason[1]; }
+    }
+}
+void N4BehaviorClearDisplays () {
+    int slot=1;
+    int i;
+    unitgroup group;
+    while(slot<=7) {
+        group=gv_玩家上场卡牌的展示单位组[1][slot];
+        if(group!=null) { i=UnitGroupCount(group,c_unitCountAll); while(i>0) { UnitRemove(UnitGroupUnit(group,i)); i-=1; } UnitGroupClear(group); }
+        gv_玩家上场卡牌的展示单位组[1][slot]=null;
+        slot+=1;
+    }
+}
+void N4BehaviorClearChoices () {
+    int choice=1;
+    int row;
+    while(choice<=gv__选择对话框数量上限) {
+        row=1;
+        while(row<=gv__选项数量上限) {
+            gv_所有选择对话框[1][choice].lv_所有选项[row].lv_类型=0;
+            gv_所有选择对话框[1][choice].lv_所有选项[row].lv_值=0;
+            gv_所有选择对话框[1][choice].lv_所有选项[row].lv_受影响值=0;
+            gv_所有选择对话框[1][choice].lv_所有选项[row].lv_布尔=false;
+            gv_所有选择对话框[1][choice].lv_所有选项[row].lv_接受鼠标=false;
+            gv_所有选择对话框[1][choice].lv_所有选项[row].lv_值字符串="";
+            row+=1;
+        }
+        choice+=1;
+    }
+}
+bool N4BehaviorLoop (bool testConds, bool runActions) {
+    int i;
+    int row;
+    string section;
+    int initializationTicks=0;
+    if(!runActions) { return true; }
+    while(!n4_behaviorWorldReady && initializationTicks<480) {
+        N4BehaviorStage("native world initialization");
+        Wait(0.25,c_timeGame); initializationTicks+=1;
+    }
+    if(!n4_behaviorWorldReady) { N4Fail("native world initialization timed out"); N4Status(-1); return true; }
+    Wait(1.0,c_timeGame);
+    n4_testObservation=true; n4_lobbyObservation=true; n4_testParticipant=true;
+    n4_behaviorCase=0;
+    while(n4_behaviorCase<CASE_COUNT && !n4_failed) {
+        n4_behaviorErrors=0; n4_behaviorFirst="";
+        CASE_BRANCHES
+        if(n4_failed) { N4Status(-1); n4_behaviorComplete=true; return true; }
+        N4BehaviorStage("observation checks");
+        n4_expectCursor=0; n4_exactErrors=0; n4_maxError=0; n4_firstField="";
+        if(!N4ReadSnapshot(1)) { N4Fail("engine action snapshot: "+n4_adapterError); N4Status(-1); return true; }
+        OBSERVATION_CHECK
+        section="behavior"+IntToString(n4_behaviorCase);
+        BankValueSetFromInt(n4_bank,section,"state_errors",n4_behaviorErrors);
+        BankValueSetFromString(n4_bank,section,"state_first",n4_behaviorFirst);
+        BankValueSetFromInt(n4_bank,section,"exact_errors",n4_exactErrors);
+        BankValueSetFromInt(n4_bank,section,"max_q12_error",n4_maxError);
+        BankValueSetFromString(n4_bank,section,"observation_first",n4_firstField);
+        BankSave(n4_bank);
+        if(n4_failed) { N4Status(-1); n4_behaviorComplete=true; return true; }
+        if(n4_behaviorErrors>0 || n4_exactErrors>0 || n4_maxError>8) { n4_behaviorMismatches+=1; }
+        if(POLICY_ENABLED) {
+            POLICY_EXPECTED
+            N4BehaviorStage("post-action model inference");
+            n4_behaviorForceAction=false; N4Forward(); n4_behaviorForceAction=true;
+            section="policy"+IntToString(n4_behaviorCase);
+            BankValueSetFromInt(n4_bank,section,"selected",n4_selected);
+            BankValueSetFromString(n4_bank,section,"error",n4_error);
+            i=0; while(i<88) { if(n4_mask[i]) { BankValueSetFromString(n4_bank,section,"logit"+IntToString(i),FixedToString(n4_logits[i],6)); } i+=1; }
+            BankSave(n4_bank);
+            if(n4_failed) { N4Status(-1); n4_behaviorComplete=true; return true; }
+            if(n4_selected!=n4_behaviorExpectedAction) { n4_behaviorMismatches+=1; }
+            else { n4_behaviorPolicyMatches+=1; }
+        }
+        n4_behaviorCase+=1;
+        BankValueSetFromInt(n4_bank,"status","completed",n4_behaviorCase); N4Status(4);
+        Wait(0.0,c_timeGame);
+    }
+    n4_behaviorComplete=true;
+    BankValueSetFromInt(n4_bank,"summary","mismatches",n4_behaviorMismatches);
+    BankValueSetFromInt(n4_bank,"summary","policy_matches",n4_behaviorPolicyMatches);
+    if(n4_behaviorMismatches>0) { N4Fail("native behavior discrepancies: "+IntToString(n4_behaviorMismatches)); }
+    if(n4_failed) { N4Status(-1); } else { N4Status(6); }
+    return true;
+}

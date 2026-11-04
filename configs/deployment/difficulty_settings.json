@@ -1,0 +1,7 @@
+{
+  "first_round": 3,
+  "max_changes": 12,
+  "candidates": 12,
+  "log_floor": -14.0,
+  "temperature": 80
+}

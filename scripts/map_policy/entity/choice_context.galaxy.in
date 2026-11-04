@@ -1,0 +1,57 @@
+int[8] n5_choiceRaw;
+
+// Called after N4ReadChoice and after option identities have been translated.
+bool N5ReadChoiceContext (int player,int purpose) {
+    int i=0;
+    int linked=0;
+    int affected;
+    int selected;
+    trigger footer;
+    while(i<8) { n5_choiceRaw[i]=0;n5_features[339+i]=0;i+=1; }
+    if(n4_choice==0 || n4_choiceCount==0) { return true; }
+    if(purpose<0 || purpose>19) { n4_adapterError="entity choice purpose bounds";return false; }
+    n5_choiceRaw[0]=purpose;
+    if(purpose==1 || purpose==2 || purpose==4 || purpose==5 || purpose==10 || purpose==11) {
+        linked=n4_choiceLinked;
+        if(linked<1 || linked>7) { n4_adapterError="entity choice board slot";return false; }
+    } else if(purpose==17 || purpose==18) {
+        linked=n4_jukeboxTier;
+        if(purpose==18) { n5_choiceRaw[2]=n4_jukeboxRace; }
+    } else if(purpose==0 || purpose==19) {
+        // Upgrade callbacks own the target through each option's affected ID.
+        // Oracle's native linked fields carry hero/slot data, not this ID.
+        i=0;
+        while(i<n4_choiceCount) {
+            if(n5_menuRaw[i][0]==4) {
+                affected=n5_menuRaw[i][2];
+                if(affected<=0 || (linked!=0 && linked!=affected)) { n4_adapterError="entity mixed upgrade targets";return false; }
+                linked=affected;
+            }
+            i+=1;
+        }
+        if(purpose==19 && linked==0) { n4_adapterError="entity oracle target missing";return false; }
+    }
+    n5_choiceRaw[1]=linked;
+    n5_choiceRaw[3]=n4_choiceRole[player][n4_choice];
+    n5_choiceRaw[4]=n4_choiceRoleIndex;
+    if(n5_choiceRaw[3]<0 || n5_choiceRaw[3]>300 || n5_choiceRaw[4]<0 || n5_choiceRaw[4]>3) {
+        n4_adapterError="entity choice role bounds";return false;
+    }
+    footer=gv_所有选择对话框[player][n4_choice].lv_下方触发器;
+    if(footer==gt_玩家放弃升级获得1瓦斯) { n5_choiceRaw[5]=1; }
+    else if(footer==gt_进化腔刷新触发器) { n5_choiceRaw[5]=2; }
+    else if(footer==gt_先知放弃技能) { n5_choiceRaw[5]=3; }
+    else if(footer==gt_休伯利安点唱机放弃选择触发器 && purpose>=16 && purpose<=18) { n5_choiceRaw[5]=0; }
+    else if(footer==gt_飓风放弃响应触发器 && purpose==9) { n5_choiceRaw[5]=0; }
+    else if(footer==gt_维京放弃技能 && purpose==11) { n5_choiceRaw[5]=0; }
+    else if(footer==gt_汉森博士T关闭查看研究课题触发器 && purpose==15) { n5_choiceRaw[5]=0; }
+    else if(footer==gt_飞蛇技能取消 && purpose==0) { n5_choiceRaw[5]=0; }
+    else if(footer!=null) { n4_adapterError="entity choice footer unknown";return false; }
+    n5_choiceRaw[6]=BoolToInt(gv_所有选择对话框[player][n4_choice].lv_返还未选择的卡牌到卡池);
+    if(purpose==9 || purpose==15 || purpose==19) { n5_choiceRaw[6]=0; }
+    selected=gv_所有选择对话框[player][n4_choice].lv_选择了;
+    if(purpose==10 && selected>0 && selected<=2) { selected=3-selected; }
+    n5_choiceRaw[7]=selected;
+    i=0;while(i<8) { n5_features[339+i]=N5NormalizeInt(n5_choiceRaw[i]);i+=1; }
+    return true;
+}

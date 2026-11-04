@@ -1,0 +1,7 @@
+# Tests and optional tools.
+pytest>=7
+gymnasium==0.29.1
+# Map extraction for rebuilding rule data from your own map copy (docs/RULE_DATA.md).
+mpyq==0.2.5
+# Difficulty-curve figure (scripts/reports/difficulty_curve.py).
+matplotlib>=3.7,<4

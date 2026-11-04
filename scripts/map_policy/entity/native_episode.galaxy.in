@@ -1,0 +1,39 @@
+// Policy decisions are taken only at a live shopping boundary. CUDA apply(0)
+// completes end/prepare/start synchronously before exposing its next live
+// observation: phase=0, done=0. Battle and terminal snapshots are not inferred.
+bool N5ReadNativeEpisode (int player) {
+    int round=gv_回合数;
+    int hero;
+    int turnSteps=0;
+    int choices;
+    // Native matches can continue beyond the training episode's round 15.
+    // Round is a normalized scalar, not a bounded embedding/table index.
+    if(!N4VersionShopping(player) || round<1) {
+        n4_adapterError="entity observation outside live shopping";return false;
+    }
+    hero=N5NativeHeroId(player);
+    choices=gv_选择对话框有效索引列表长度[player];
+    if(hero<1 || hero>49 || choices<0 || choices>30 || n4_steps[player]<0) {
+        n4_adapterError="entity episode context bounds";return false;
+    }
+    if(n4_lastRound[player]==round) { turnSteps=n4_turnActions[player]; }
+    if(turnSteps<0) { n4_adapterError="entity turn steps bounds";return false; }
+    n5_features[0]=N5NormalizeInt(round);
+    n5_features[1]=N5NormalizeInt(hero);
+    n5_features[2]=N5NormalizeInt(turnSteps);
+    n5_features[3]=N5NormalizeInt(choices);
+    n5_features[15]=0;
+    n5_features[338]=0;
+    n5_features[387]=N5NormalizeInt(BoolToInt(gv_战火xd[player][0]));
+    n5_features[388]=N5NormalizeInt(BoolToInt(gv_战火xd[player][1]));
+    n5_features[389]=N5NormalizeInt(n4_steps[player]);
+    return true;
+}
+
+// Observation only: action legality is separately required by N5Forward.
+bool N5ReadNativeObservation (int player) {
+    n5_snapshotReady=false;
+    if(!N5ReadNativeEpisode(player) || !N5ReadNativeComponents(player)) { return false; }
+    n5_snapshotReady=true;
+    return true;
+}

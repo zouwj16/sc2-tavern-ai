@@ -1,0 +1,12 @@
+{
+  "intactRails": {
+    "method": "built-in image_gen",
+    "transparent_background": true,
+    "prompt": "Use case: precise-object-edit. This transparent blue/cyan portrait frame is the EDIT TARGET. Make just one local geometry correction around the bottom-left corner, while preserving the small maid mascot and all other approved artwork. IMPORTANT native stacking: this intact frame is drawn ON TOP of the red health bar, which is above the hero portrait. There will be NO external transparency mask cutting a horizontal hole through the frame. Thus the outer rim must stay physically continuous and cover the health bar's two ends naturally. Remove the large bulging curled hair loops UNDER the small maid face/card that currently protrude inward at y=83..93% of canvas height. In that vertical band, confine the LEFT frame/hair rail to x=2..6% width, with its inner edge nearly straight and no inward hair bulge. Route the flowing hair down this thin far-left outer rail and into the bottom outer rail at y=94..98%. Keep the entire small maid face, headband, wink, card and hand fully visible and ABOVE y=82%; do not change her identity, expression or scale. All her head/hair ornamentation must end above the health strip. Keep the full right rail and bottom rail intact, with no horizontal gaps, no sliced rails, no added health slot. Inner window corners are almost square with only tiny 1-2% corner chamfers, not large angled corners. Preserve upper-left diamond and hair wave, upper edge, right edge, bottom-right diamond, color palette, canvas and overall silhouette. No health bar drawn in this image, no text or background. Return only the minimally edited transparent PNG."
+  },
+  "normalVariant": {
+    "method": "built-in image_gen",
+    "transparent_background": true,
+    "prompt": "Use case: precise-object-edit. Make ONLY the normal / not-ready color variant of this exact transparent portrait frame. Recolor ONLY luminous CYAN mechanical rim lights and diamond accents to subdued medium BLUE. Keep the complete physical frame rails intact, the thin lower-left rail, tiny inner corner chamfers and the large transparent window identical in geometry. Preserve the small maid mascot's position, face, wink, card, hand, colors, hair, and every other shape. No moving, reshaping, resizing, adding or removing any object. No health bar, no extra slot, no mask holes cut through the frame, no text or background. Return only the minimally recolored transparent PNG."
+  }
+}

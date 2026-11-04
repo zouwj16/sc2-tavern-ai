@@ -1,0 +1,147 @@
+fixed[1359] n5_features;
+int[59] n5_templates;
+int[7][241] n5_counts;
+int[20] n5_menuUnits;
+
+int N5DecodedInt (fixed value) { return FixedToInt(N4Exp(value*5.0)-1.0+0.5); }
+void N5SaveToken (int original) {
+    int i=0;
+    if(n4_count>=32 || original<0 || original>=32) { N4Fail("entity packing bounds");return; }
+    N5CacheStore();
+    n5_keyPresent[n4_count]=true;
+    n5_tokenCacheSlot[n4_count]=n5_cacheSlot;
+    n5_tokenCacheGeneration[n4_count]=0;
+    if(n5_cacheSlot>=0) { n5_tokenCacheGeneration[n4_count]=n5_cacheGeneration[n5_cacheSlot]; }
+    n5_map[original]=n4_count;n5_original[n4_count]=original;
+    while(i<128) {
+        n5_tokens[n4_count][i]=n4_work[0][i]+N4Weight(W5("positions")+original*128+i);
+        i+=1;
+    }
+    n4_count+=1;
+}
+void N5Encode () {
+    int i;
+    int row;
+    int j;
+    int id;
+    int role;
+    int offset;
+    int total;
+    int hero=N5DecodedInt(n5_features[1]);
+    int purpose=N5DecodedInt(n5_features[339]);
+    int kind;
+    int upgrade;
+    int original;
+    int replacement;
+    fixed proportion;
+    fixed logarithm;
+    bool present;
+    n4_count=0;
+    i=0;while(i<32) { n5_map[i]=-1;i+=1; }
+    if(hero<0 || hero>49 || purpose<0 || purpose>19) { N4Fail("entity hero/purpose bounds");return; }
+    if(!N5CacheFetch(0)) {
+    i=0;while(i<390) { n4_work[0][i]=n5_features[i];i+=1; }
+    N4Linear(0,1,1,390,128,W5("context.features.weight"),W5("context.features.bias"));
+    i=0;
+    while(i<128) {
+        n4_work[0][i]=n4_work[1][i]+N4Weight(W5("context.hero")+hero*128+i)
+            +N4Weight(W5("context.purpose")+purpose*128+i);
+        // The first pack bit is always zero. Exact booleans occupy bits 1..12.
+        j=0;
+        while(j<12) {
+            if(n5_features[326+j]>0.0) { n4_work[0][i]+=N4Weight(W5("context.packs.weight")+i*13+j+1); }
+            j+=1;
+        }
+        i+=1;
+    }
+    }
+    N5SaveToken(0);
+    row=0;
+    while(row<14 && !n4_failed && !n4_cancelled) {
+        id=n5_templates[row];
+        if(id>0) {
+            if(!N5CacheFetch(row+1)) {
+            i=0;while(i<128) { n4_work[0][i]=N4Weight(W5("shop.table")+id*128+i);i+=1; }
+            }
+            N5SaveToken(row+1);
+        }
+        row+=1;
+    }
+    row=0;
+    while(row<7 && !n4_failed && !n4_cancelled) {
+        if(n5_features[390+row*95]!=0.0) {
+            if(!N5CacheFetch(15+row)) {
+            i=0;while(i<95) { n4_work[0][i]=n5_features[390+row*95+i];i+=1; }
+            i=0;while(i<32) { n4_work[0][95+i]=n5_features[1135+row*32+i];i+=1; }
+            N4Linear(0,1,1,127,128,W5("board.features.weight"),W5("board.features.bias"));
+            i=0;
+            while(i<128) {
+                n4_work[0][i]=n4_work[1][i]+N4Weight(W5("board.template")+n5_templates[14+row]*128+i)
+                    +N4Weight(W5("board.role0")+n5_templates[31+row*4]*128+i)
+                    +N4Weight(W5("board.role1")+n5_templates[32+row*4]*128+i)
+                    +N4Weight(W5("board.role2")+n5_templates[33+row*4]*128+i)
+                    +N4Weight(W5("board.role3")+n5_templates[34+row*4]*128+i);
+                i+=1;
+            }
+            total=0;j=1;while(j<241) { total+=n5_counts[row][j];j+=1; }
+            j=1;
+            while(j<241) {
+                if(n5_counts[row][j]>0) {
+                    proportion=IntToFixed(n5_counts[row][j])/IntToFixed(MaxI(1,total));
+                    logarithm=N4LogInt(n5_counts[row][j])*0.2;
+                    i=0;
+                    while(i<128) {
+                        n4_work[0][i]+=proportion*N4Weight(W5("board.proportion")+j*128+i)
+                            +logarithm*N4Weight(W5("board.log_count")+j*128+i);
+                        i+=1;
+                    }
+                }
+                j+=1;
+            }
+            i=0;while(i<128) { n4_work[0][i]=N4Tanh(n4_work[0][i]);i+=1; }
+            N4Linear(0,1,1,128,128,W5("entity.2.weight"),W5("entity.2.bias"));
+            i=0;while(i<128) { n4_work[0][i]=N4Tanh(n4_work[1][i]);i+=1; }
+            }
+            N5SaveToken(15+row);
+        } else if(n5_mask[34+row]) {
+            // Empty deployment destinations still have query/output tokens in
+            // the trained model. Their pre-position board vector is zero;
+            // they remain excluded from attention keys and readout pooling.
+            n5_keyPresent[n4_count]=false;
+            n5_tokenCacheSlot[n4_count]=-1;n5_tokenCacheGeneration[n4_count]=0;
+            n5_map[15+row]=n4_count;n5_original[n4_count]=15+row;
+            i=0;while(i<128) {
+                n5_tokens[n4_count][i]=N4Weight(W5("positions")+(15+row)*128+i);i+=1;
+            }
+            n4_count+=1;
+        }
+        row+=1;
+    }
+    row=0;
+    while(row<10 && !n4_failed && !n4_cancelled) {
+        offset=1055+row*8;present=n5_mask[53+row];
+        i=0;while(i<8) { present=present || n5_features[offset+i]!=0.0;i+=1; }
+        if(present) {
+            if(!N5CacheFetch(22+row)) {
+            kind=N5DecodedInt(n5_features[offset]);upgrade=0;
+            if(kind==3 || kind==4) { upgrade=N5DecodedInt(n5_features[offset+1]); }
+            original=n5_menuUnits[row*2];replacement=n5_menuUnits[row*2+1];
+            if(original==241) { original=0; }
+            if(replacement==241) { replacement=0; }
+            if(upgrade<0 || upgrade>40) { N4Fail("entity upgrade bounds");return; }
+            i=0;while(i<8) { n4_work[0][i]=n5_features[offset+i];i+=1; }
+            N4Linear(0,1,1,8,128,W5("choice.features.weight"),W5("choice.features.bias"));
+            i=0;
+            while(i<128) {
+                n4_work[0][i]=N4Tanh(n4_work[1][i]+N4Weight(W5("choice.template")+n5_templates[21+row]*128+i)
+                    +N4Weight(W5("choice.upgrade")+upgrade*128+i)
+                    +N4Weight(W5("choice.unit0")+original*128+i)
+                    +N4Weight(W5("choice.unit1")+replacement*128+i));
+                i+=1;
+            }
+            }
+            N5SaveToken(22+row);
+        }
+        row+=1;
+    }
+}

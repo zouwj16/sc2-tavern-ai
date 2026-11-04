@@ -1,0 +1,45 @@
+int[17] n5_effectInstance;
+int[17] n5_effectSlot;
+int[17] n5_effectOrdinal;
+string[17] n5_effectProgram;
+string[17] n5_effectRoles;
+
+void N5ExecuteCardEffect (int player,int slot,string subeffect,int timing,bool gold,int repeats,string program,int ordinal) {
+    int previousInstance=n5_effectInstance[player];
+    int previousSlot=n5_effectSlot[player];
+    int previousOrdinal=n5_effectOrdinal[player];
+    string previousProgram=n5_effectProgram[player];
+    string previousRoles=n5_effectRoles[player];
+    // Clear the scope even for an untraceable nested call. An unrelated nested
+    // event must never inherit its caller's apparently valid source.
+    n5_effectInstance[player]=0;n5_effectSlot[player]=0;n5_effectOrdinal[player]=0;
+    n5_effectProgram[player]="";n5_effectRoles[player]="";
+    if(n4_owned[player] && slot>=1 && slot<=7 && gv_cards_of_players[player][slot].lv_index!=0
+        && gv_cards_of_players[player][slot].lv_specialString==program
+        && gf_获得子特效字符串(program,ordinal)==subeffect
+        && N4DecodeCard(player,gv_cards_of_players[player][slot])) {
+        n5_effectInstance[player]=gv_cards_of_players[player][slot].lv_location2;
+        n5_effectSlot[player]=slot;n5_effectOrdinal[player]=ordinal;
+        n5_effectProgram[player]=program;n5_effectRoles[player]=n4_roles;
+    }
+    gf_子特效字符串应用效果整体(player,slot,subeffect,timing,gold,repeats);
+    n5_effectInstance[player]=previousInstance;n5_effectSlot[player]=previousSlot;
+    n5_effectOrdinal[player]=previousOrdinal;n5_effectProgram[player]=previousProgram;n5_effectRoles[player]=previousRoles;
+}
+
+int N5ChoiceRoleIndex (int player,int slot,int role) {
+    int result;
+    string previousRoles=n4_roles;
+    if(n5_effectOrdinal[player]>0 && slot==n5_effectSlot[player]
+        && gv_cards_of_players[player][slot].lv_location2==n5_effectInstance[player]) {
+        n4_roles=n5_effectRoles[player];
+        if(!N5ReadRoles()) { n4_roles=previousRoles;return -1; }
+        result=N5RoleForProgramOrdinal(n5_effectProgram[player],n5_effectOrdinal[player]);
+        n4_roles=previousRoles;
+        if(result<0 || n5_roleIds[result]!=role) { return -1; }
+        return result;
+    }
+    // A unique role remains unambiguous outside an executable-card scope.
+    // Multiple occurrences are rejected until the callback source is known.
+    return N4FindRoleIndex(player,slot,role);
+}

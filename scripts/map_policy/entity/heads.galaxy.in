@@ -1,0 +1,170 @@
+// Dynamic head for the entity actor. n5_tokens holds final-normalized packed
+// tokens; original positions remain in n5_original and n5_map.
+fixed[32][128] n5_tokens;
+int[32] n5_original;
+int[32] n5_map;
+bool[32] n5_keyPresent;
+int[65] n5_actionKind;
+int[65] n5_actionRow;
+bool[65] n5_mask;
+fixed[65] n5_local;
+fixed[14] n5_kindScore;
+fixed[14] n5_kindMaximum;
+fixed[14] n5_kindNormalizer;
+int[14] n5_kindCount;
+fixed[128] n5_headShared;
+fixed[32][128] n5_headToken;
+bool[32] n5_headNeeded;
+int[32] n5_headRows;
+fixed[128] n5_context;
+
+void N5Heads () {
+    int row;
+    int i;
+    int group;
+    int kind;
+    int action;
+    int original;
+    int mapped;
+    int needed;
+    int denominator;
+    fixed total;
+    fixed score;
+    fixed kindNormalizer;
+    fixed maximum=-32768.0;
+    // The training pools divide by each original zone's capacity, not by the
+    // packed token count. Empty positions still contribute to the denominator.
+    i=0;
+    while(i<644) { n4_work[0][i]=0.0; i+=1; }
+    i=0;
+    while(i<128) { n4_work[0][i]=n5_tokens[0][i]; i+=1; }
+    row=1;
+    while(row<n4_count) {
+        if(n5_keyPresent[row]) {
+        original=n5_original[row];
+        if(original<9) { group=0; denominator=8; }
+        else if(original<15) { group=1; denominator=6; }
+        else if(original<22) { group=2; denominator=7; }
+        else { group=3; denominator=10; }
+        i=0;
+        while(i<128) {
+            n4_work[0][128+group*128+i]+=n5_tokens[row][i];
+            i+=1;
+        }
+        n4_work[0][640+group]+=1.0;
+        }
+        row+=1;
+    }
+    group=0;
+    while(group<4) {
+        if(group==0) { denominator=8; }
+        else if(group==1) { denominator=6; }
+        else if(group==2) { denominator=7; }
+        else { denominator=10; }
+        i=0;
+        while(i<128) { n4_work[0][128+group*128+i]/=IntToFixed(denominator); i+=1; }
+        n4_work[0][640+group]/=IntToFixed(denominator);
+        group+=1;
+    }
+    N4Linear(0,1,1,644,128,W5("readout.0.weight"),W5("readout.0.bias"));
+    N4Norm(1,0,1,128,W5("readout.1.weight"),W5("readout.1.bias"),true);
+    i=0;
+    while(i<128) { n5_context[i]=n4_work[0][i]; i+=1; }
+    N4Linear(0,1,1,128,14,W5("kind_head.weight"),W5("kind_head.bias"));
+    kind=0;
+    while(kind<14) {
+        n5_kindScore[kind]=n4_work[1][kind];
+        n5_kindCount[kind]=0; n5_kindMaximum[kind]=-32768.0;
+        kind+=1;
+    }
+    i=0; while(i<128) { n4_work[0][i]=n5_context[i]; i+=1; }
+    N4Linear(0,1,1,128,128,W5("head.readout.weight"),-1);
+    i=0;
+    while(i<128) {
+        n5_headShared[i]=n4_work[1][i]+N4Weight(W5("head.bias")+i);
+        n4_work[0][i]=n5_tokens[0][i]; i+=1;
+    }
+    N4Linear(0,1,1,128,128,W5("head.global.weight"),-1);
+    i=0; while(i<128) { n5_headShared[i]+=n4_work[1][i]; i+=1; }
+    // Only legal actions consume token projections. Keep pooling above intact:
+    // entities without actions still contribute to the shared context.
+    row=0;while(row<n4_count) { n5_headNeeded[row]=false;row+=1; }
+    action=0;
+    while(action<65) {
+        if(n5_mask[action]) {
+            mapped=n5_map[n5_actionRow[action]];
+            if(mapped<0 || mapped>=n4_count) { N4Fail("entity action refers to an absent token");return; }
+            n5_headNeeded[mapped]=true;
+        }
+        action+=1;
+    }
+    row=0;needed=0;
+    while(row<n4_count) {
+        if(n5_headNeeded[row]) {
+            n5_headRows[needed]=row;
+            i=0;while(i<128) { n4_work[0][needed*128+i]=n5_tokens[row][i];i+=1; }
+            needed+=1;
+        }
+        row+=1;
+    }
+    N4Linear(0,1,needed,128,128,W5("head.token.weight"),-1);
+    row=0;
+    while(row<needed) {
+        mapped=n5_headRows[row];
+        i=0;while(i<128) { n5_headToken[mapped][i]=n4_work[1][row*128+i];i+=1; }
+        row+=1;
+    }
+    action=0;
+    while(action<65 && !n4_failed && !n4_cancelled) {
+        if(n5_mask[action]) {
+            kind=n5_actionKind[action]; mapped=n5_map[n5_actionRow[action]];
+            if(mapped<0 || mapped>=n4_count) { N4Fail("entity action refers to an absent token"); return; }
+            i=0;
+            while(i<128) {
+                n4_work[0][i]=N4Gelu(n5_headShared[i]+n5_headToken[mapped][i]+N4Weight(W5("head.kind")+kind*128+i));
+                i+=1;
+            }
+            N4Linear(0,1,1,128,1,W5("local_head.2.weight"),W5("local_head.2.bias"));
+            n5_local[action]=n4_work[1][0];
+            n5_kindMaximum[kind]=MaxF(n5_kindMaximum[kind],n5_local[action]);
+            n5_kindCount[kind]+=1;
+        }
+        action+=1;
+    }
+    kind=0;
+    while(kind<14) {
+        if(n5_kindCount[kind]>0) {
+            total=0.0; action=0;
+            while(action<65) {
+                if(n5_mask[action] && n5_actionKind[action]==kind) { total+=N4Exp(n5_local[action]-n5_kindMaximum[kind]); }
+                action+=1;
+            }
+            n5_kindNormalizer[kind]=n5_kindMaximum[kind]+N4Log(total);
+            n5_kindScore[kind]+=N4Weight(W5("kind_evidence")+kind)*n5_kindMaximum[kind]
+                +N4Weight(W5("kind_evidence")+14+kind)*(n5_kindNormalizer[kind]-N4Log(IntToFixed(n5_kindCount[kind])));
+        }
+        kind+=1;
+    }
+    kind=0;maximum=-32768.0;
+    while(kind<14) { if(n5_kindCount[kind]>0) { maximum=MaxF(maximum,n5_kindScore[kind]); } kind+=1; }
+    kind=0;total=0.0;
+    while(kind<14) { if(n5_kindCount[kind]>0) { total+=N4Exp(n5_kindScore[kind]-maximum); } kind+=1; }
+    if(total<=0.0) { N4Fail("entity head has no legal kind");return; }
+    kindNormalizer=maximum+N4Log(total);
+    action=0;while(action<88) { n4_logits[action]=-100000.0;action+=1; }
+    n4_selected=-1;action=0;maximum=-32768.0;
+    while(action<65) {
+        if(n5_mask[action]) {
+            kind=n5_actionKind[action];score=n5_local[action]-n5_kindNormalizer[kind]+n5_kindScore[kind]-kindNormalizer;
+            mapped=action;
+            if(action==63) { mapped=85; }
+            else if(action==64) { mapped=86; }
+            n4_logits[mapped]=score;
+            if(n4_selected<0 || score>maximum) {
+                maximum=score;
+                n4_selected=mapped;
+            }
+        }
+        action+=1;
+    }
+}

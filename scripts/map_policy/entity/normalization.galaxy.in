@@ -1,0 +1,45 @@
+int[TABLE_SIZE] n5_logStarts;
+int[TABLE_SIZE] n5_logValues;
+int[256] n5_logSmall;
+
+// Inputs are signed int32, either native integers or raw Q12 fixed values.
+// Constants reproduce CUDA fast-math log1pf -> float16 -> nearest-even Q12.
+int N5NormalizedRaw (int value,bool fixedInput) {
+    int sign=1;
+    int low=0;
+    int high=INT_SIZE-1;
+    int middle;
+    if(value==(-2147483647-1)) {
+        if(fixedInput) { return -FIXED_MIN_Q12; }
+        return -INT_MIN_Q12;
+    }
+    if(value<0) { sign=-1;value=-value; }
+    if(!fixedInput && value<256) { return sign*n5_logSmall[value]; }
+    if(fixedInput) { low=INT_SIZE;high=INT_SIZE+FIXED_SIZE-1; }
+    while(low<high) {
+        middle=low+(high-low+1)/2;
+        if(n5_logStarts[middle]<=value) { low=middle; } else { high=middle-1; }
+    }
+    return sign*n5_logValues[low];
+}
+fixed N5NormalizeInt (int value) {
+    return N4FromRaw(N5NormalizedRaw(value,false));
+}
+fixed N5NormalizeFixed (fixed value) {
+    int whole=FixedToInt(value);
+    int fraction=FixedToInt((value-IntToFixed(whole))*4096.0);
+    if(fraction==0) { return N5NormalizeInt(whole); }
+    return N4FromRaw(N5NormalizedRaw(whole*4096+fraction,true));
+}
+void N5NormalizeBoard () {
+    int row=0;
+    int column;
+    while(row<7) {
+        column=0;
+        while(column<95) {
+            n5_features[390+row*95+column]=N5NormalizeInt(n5_boardRaw[row][column]);
+            column+=1;
+        }
+        row+=1;
+    }
+}

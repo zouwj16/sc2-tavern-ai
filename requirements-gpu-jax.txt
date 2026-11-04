@@ -1,0 +1,4 @@
+# JAX learner, installed into a separate directory so it does not replace the torch environment's packages:
+#   pip install --target envs/gpu-jax -r requirements-gpu-jax.txt
+# Jobs add envs/gpu-jax to PYTHONPATH (override with SC2_JAX_DEPS).
+jax[cuda12]==0.6.2

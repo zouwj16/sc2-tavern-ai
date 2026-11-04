@@ -1,0 +1,101 @@
+// Lobby policy is independent of inference math and native portrait controls.
+bool n4_lobbyObservation = false;
+bool[17] n4_offeredSupported;
+int[17] n4_lobbyChosen;
+// Adjacent supported preferences have 4:1 odds. At most eleven visible offers
+// keep every weight positive and the total below the signed integer limit.
+const int c_n4HeroPreferenceRatio = 4;
+bool N4LobbyAutomatic () {
+    return GameAttributeGameValue("1")=="0001" && PlayerGroupCount(gv_游玩玩家)>=2;
+}
+bool N4LobbyEligible (int player) {
+    if(n4_lobbyObservation) { return true; }
+    if(!N4LobbyAutomatic()) { n4_reason[player]="requires multiplayer automatic mode"; return false; }
+    if(N4DepartureEligible(player)) { return true; }
+    if(PlayerType(player)!=c_playerTypeComputer) { return false; }
+    if(!n4_offeredSupported[player]) { n4_reason[player]="no supported offered hero"; return false; }
+    return true;
+}
+int N4PreferredHero (int player, int original) {
+    int i=1;
+    int offered;
+    int hero;
+    int model;
+    int rank;
+    int limit;
+    int count=0;
+    int j;
+    int selected;
+    int total=0;
+    int ticket;
+    int previous;
+    bool duplicate;
+    int[11] candidates;
+    int[11] models;
+    int[11] ranks;
+    int[11] weights;
+    if(player<1 || player>16) { return original; }
+    previous=n4_lobbyChosen[player];
+    n4_offeredSupported[player]=false; n4_lobbyChosen[player]=0;
+    if(!N4LobbyAutomatic() || PlayerType(player)!=c_playerTypeComputer || gv_heroCountOfEachPlayer[player]!=1) { return original; }
+    if(gv_已设计角色数量<1 || gv_已设计角色数量>gv__玩家角色数量上限) { return original; }
+    if(n4_testHeroStart>=0) {
+        model=DataTableGetInt(true,"N4/test-hero/"+IntToString((n4_testHeroStart+player-1)%44));
+        while(i<=gv_已设计角色数量) {
+            hero=gv_所有已设计的玩家角色[i].lv_角色id;
+            if(DataTableGetInt(true,"N4/hero/"+IntToString(hero))==model) {
+                n4_offeredSupported[player]=true; n4_lobbyChosen[player]=i; return i;
+            }
+            i+=1;
+        }
+        return original;
+    }
+    limit=gv_每个玩家可选角色数;
+    if(gv_单角色标志位) { limit+=gv_新手固定英雄框; }
+    // The reviewed native offer array has twelve entries including index zero.
+    if(gv_每个玩家可选角色数<0 || gv_新手固定英雄框<0 || limit<1 || limit>11) { return original; }
+    while(i<=limit) {
+        offered=gv_玩家的角色选项值[player][i];
+        if(offered>0 && offered<=gv_已设计角色数量) {
+            hero=gv_所有已设计的玩家角色[offered].lv_角色id;
+            model=DataTableGetInt(true,"N4/hero/"+IntToString(hero));
+            rank=DataTableGetInt(true,"N4/rank/"+IntToString(hero));
+            if(model>=1 && model<=44 && rank>=1 && rank<=44 && DataTableGetBool(true,"N4/enabled/"+IntToString(hero))) {
+                // Native aliases/duplicate frames must not buy extra tickets.
+                j=0; duplicate=false;
+                while(j<count) {
+                    if(models[j]==model) { duplicate=true; }
+                    j+=1;
+                }
+                if(!duplicate) {
+                    candidates[count]=offered; models[count]=model; ranks[count]=rank; count+=1;
+                }
+            }
+        }
+        i+=1;
+    }
+    if(count==0) { return original; }
+    n4_offeredSupported[player]=true;
+    i=0;
+    while(i<count) {
+        // A repeated native callback reuses the choice while it is still offered.
+        if(candidates[i]==previous) { n4_lobbyChosen[player]=previous; return previous; }
+        weights[i]=1; j=0;
+        while(j<count) {
+            if(ranks[j]>ranks[i]) { weights[i]*=c_n4HeroPreferenceRatio; }
+            j+=1;
+        }
+        total+=weights[i]; i+=1;
+    }
+    selected=candidates[0];
+    if(count>1) {
+        // SC2's synchronized gameplay RNG, never a local clock/UI random draw.
+        ticket=RandomInt(1,total); i=0;
+        while(i<count) {
+            if(ticket<=weights[i]) { selected=candidates[i]; break; }
+            ticket-=weights[i]; i+=1;
+        }
+    }
+    n4_lobbyChosen[player]=selected;
+    return selected;
+}

@@ -1,0 +1,765 @@
+// All mutable model work belongs to one cooperative inference job. Game state is
+// never written here. Controller ownership and watchdogs live in bridge.galaxy.
+int[WEIGHT_PAGES][4096] n4_weights;
+fixed[2][32000] n4_work;
+fixed[59][176] n4_tokens;
+int[59][528] n4_qkv;
+fixed[53][88] n4_cards;
+fixed[65] n4_global;
+fixed[4][46] n4_heroFeatures;
+int[4] n4_heroes;
+int[53] n4_ids;
+int[53] n4_links;
+bool[53] n4_present;
+fixed[301] n4_pool;
+fixed[16384][3] n4_sequences;
+int[55] n4_offsets;
+fixed[54][96] n4_sequenceEncoding;
+bool[88] n4_mask;
+fixed[88] n4_logits;
+int[88] n4_source;
+int[88] n4_target;
+int[88] n4_types;
+int[88] n4_kind;
+int[88] n4_index;
+int[59] n4_map;
+int[59] n4_original;
+int[59] n4_classes;
+bool[59] n4_keys;
+bool[53] n4_keep;
+int n4_count;
+int[884] n4_input;
+fixed[192] n4_ih;
+fixed[192] n4_hh;
+fixed[64] n4_hidden;
+fixed[59] n4_scores;
+fixed[59] n4_prob;
+int[59] n4_probRaw;
+int[4] n4_valueMaximum;
+int[4] n4_valueChunk;
+fixed[176] n4_context;
+fixed[14] n4_kindLogits;
+fixed[14] n4_normalizers;
+int[14] n4_kindCounts;
+int n4_selected = -1;
+bool n4_failed;
+string n4_error;
+bool n4_cancelled;
+int n4_credit;
+int n4_chunk;
+int n4_job;
+int n4_completed;
+int n4_start;
+int n4_end;
+int n4_weightOffset;
+int n4_biasOffset;
+int n4_inputSize;
+int n4_outputSize;
+int n4_destination;
+int n4_row;
+int n4_head;
+int n4_layer;
+int n4_inputMaximum;
+trigger n4_worker;
+string[64] n4_sequenceKeys;
+fixed[64][96] n4_sequenceCache;
+int n4_sequenceSlot;
+int n4_sequenceHits;
+int n4_sequenceMisses;
+bool[301] n4_poolValid;
+fixed[301] n4_poolPrevious;
+fixed[301][32] n4_poolCache;
+int n4_poolHits;
+int n4_poolMisses;
+int n4_forcedDecisions;
+int n4_fullDecisions;
+int n4_dotWhole;
+int n4_dotRemainder;
+int[176] n4_actionContextWhole;
+int[176] n4_actionContextRemainder;
+int[2][59][176] n4_actionWhole;
+int[2][59][176] n4_actionRemainder;
+bool[2][59] n4_actionValid;
+int n4_actionPart;
+int n4_actionToken;
+int n4_actionSource;
+int n4_actionTarget;
+
+void N4ResetCaches () {
+    int i = 0;
+    while (i < 64) {
+        if (n4_sequenceKeys[i] != "") { DataTableValueRemove(true,"N4/sequence/"+n4_sequenceKeys[i]); }
+        n4_sequenceKeys[i] = ""; i += 1;
+    }
+    i = 0; while (i < 301) { n4_poolValid[i] = false; i += 1; }
+}
+
+void N4Fail (string reason) { n4_failed = true; n4_error = reason; }
+int N4WeightRaw (int i) {
+    if (i < 0 || i >= WEIGHT_COUNT) { N4Fail("weight bounds"); return 0; }
+    return n4_weights[i/4096][i%4096];
+}
+fixed N4FromRaw (int x) { return IntToFixed(x/4096)+IntToFixed(x%4096)/4096.0; }
+fixed N4Weight (int i) { return N4FromRaw(N4WeightRaw(i)); }
+int N4Raw (fixed x) {
+    if (x >= 128.0 || x <= -128.0) { N4Fail("activation range"); return 0; }
+    return FixedToInt(x*4096.0);
+}
+fixed N4Exp (fixed x) { return Pow2(MaxF(-16.0,MinF(12.0,x))*1.442695040889); }
+fixed N4Log (fixed x) {
+    if (x <= 0.0) { N4Fail("log range"); return 0.0; }
+    return Log2(x)*0.69314718056;
+}
+fixed N4LogInt (int x) {
+    int m = x;
+    int shifts = 0;
+    fixed result;
+    if (m < 0) { m = -m; }
+    if (m < 262144) { result = N4Log(1.0+IntToFixed(m)); }
+    else {
+        while (m >= 262144) { m /= 2; shifts += 1; }
+        result = N4Log(IntToFixed(m))+IntToFixed(shifts)*0.69314718056;
+    }
+    if (x < 0) { return -result; }
+    return result;
+}
+fixed N4SignedLog (fixed x) {
+    if (x < 0.0) { return -N4Log(1.0-x); }
+    return N4Log(1.0+x);
+}
+fixed N4Sigmoid (fixed x) {
+    if (x >= 10.0) { return 1.0; }
+    if (x <= -10.0) { return 0.0; }
+    return 1.0/(1.0+N4Exp(-x));
+}
+fixed N4Tanh (fixed x) { return 2.0*N4Sigmoid(2.0*x)-1.0; }
+fixed N4Gelu (fixed x) {
+    if (x >= 6.0) { return x; }
+    if (x <= -6.0) { return 0.0; }
+    return 0.5*x*(1.0+N4Tanh(0.797884560803*(x+0.044715*x*x*x)));
+}
+int N4Finish (int whole, int remainder) {
+    whole += remainder/4096; remainder %= 4096;
+    if (remainder < 0) { whole -= 1; remainder += 4096; }
+    if (remainder > 2048 || (remainder == 2048 && whole >= 0)) { whole += 1; }
+    return whole;
+}
+void N4DotParts (int offset, int count, int bias) {
+    int i = 0;
+    int end;
+    int page = offset/4096;
+    int position = offset%4096;
+    int pageEnd;
+    int whole = bias;
+    int remainder = 0;
+    int sum;
+    int w;
+    int x;
+    int product;
+    while (i < count) {
+        pageEnd = MinI(count,i+4096-position);
+        while (i < pageEnd) {
+        if (n4_inputMaximum <= 65535) {
+            end = MinI(pageEnd,i+n4_chunk); sum = 0;
+            while (i+8 <= end) {
+                sum += n4_weights[page][position]*n4_input[i]+n4_weights[page][position+1]*n4_input[i+1]+n4_weights[page][position+2]*n4_input[i+2]+n4_weights[page][position+3]*n4_input[i+3]+n4_weights[page][position+4]*n4_input[i+4]+n4_weights[page][position+5]*n4_input[i+5]+n4_weights[page][position+6]*n4_input[i+6]+n4_weights[page][position+7]*n4_input[i+7];
+                i += 8; position += 8;
+            }
+            while (i < end) { sum += n4_weights[page][position]*n4_input[i]; i += 1; position += 1; }
+            whole += sum/4096; remainder += sum%4096;
+        }
+        else {
+            w = n4_weights[page][position]; x = n4_input[i]; product = w*(x%4096);
+            whole += w*(x/4096)+product/4096; remainder += product%4096; i += 1; position += 1;
+        }
+        }
+        page += 1; position = 0;
+    }
+    n4_dotWhole = whole; n4_dotRemainder = remainder;
+}
+void N4Run (int job, int credits);
+void N4Attention ();
+void N4ActionProjectionStep ();
+
+bool N4Worker (bool testConds, bool runActions) {
+    int i;
+    int bias;
+    if (!runActions) { return true; }
+    if (n4_job == 1) {
+        i = n4_start;
+        while (i < n4_end && !n4_failed) {
+            bias = 0;
+            if (n4_biasOffset >= 0) { bias = N4WeightRaw(n4_biasOffset+i); }
+            N4DotParts(n4_weightOffset+i*n4_inputSize,n4_inputSize,bias);
+            n4_work[n4_destination][n4_row*n4_outputSize+i] = N4FromRaw(N4Finish(n4_dotWhole,n4_dotRemainder));
+            i += 1;
+        }
+    }
+    else if (n4_job == 2) { N4Attention(); }
+    else if (n4_job == 3) { N4ActionProjectionStep(); }
+    n4_completed += 1;
+    return true;
+}
+void N4Run (int job, int credits) {
+    int before = n4_completed;
+    if (n4_failed || n4_cancelled) { return; }
+    if (n4_credit+credits > 200000) { Wait(0.0,c_timeGame); n4_credit = 0; }
+    if (n4_failed || n4_cancelled) { return; }
+    n4_credit += credits; n4_job = job;
+    TriggerExecute(n4_worker,false,true);
+    if (n4_completed != before+1) { N4Fail("computation aborted"); }
+}
+void N4Linear (int source, int destination, int rows, int inputs, int outputs, int weights, int bias) {
+    int row = 0;
+    int i;
+    int chunk = MaxI(1,16384/inputs);
+    int start;
+    // Tensor intervals are validated once, before hot-loop direct page reads.
+    if (rows < 1 || rows*inputs > 32000 || rows*outputs > 32000 || inputs > 884 || weights < 0 || weights+inputs*outputs > WEIGHT_COUNT || (bias >= 0 && bias+outputs > WEIGHT_COUNT)) { N4Fail("linear bounds"); return; }
+    n4_inputSize = inputs; n4_outputSize = outputs;
+    n4_weightOffset = weights; n4_biasOffset = bias; n4_destination = destination;
+    while (row < rows && !n4_failed && !n4_cancelled) {
+        i = 0; n4_inputMaximum = 0;
+        while (i < inputs) {
+            n4_input[i] = N4Raw(n4_work[source][row*inputs+i]);
+            n4_inputMaximum = MaxI(n4_inputMaximum,AbsI(n4_input[i])); i += 1;
+        }
+        n4_chunk = MaxI(1,2147480000/N4Maximum(weights)/MaxI(1,n4_inputMaximum));
+        n4_row = row; start = 0;
+        while (start < outputs && !n4_failed && !n4_cancelled) {
+            n4_start = start; n4_end = MinI(outputs,start+chunk);
+            N4Run(1,(n4_end-start)*inputs); start += chunk;
+        }
+        row += 1;
+    }
+}
+// Split the 544-wide action input without rounding any subprojection. Cached
+// terms are local to this forward; transformer tokens never cross decisions.
+void N4ActionProjectionStep () {
+    int i=n4_start;
+    int whole;
+    int remainder;
+    while(i<n4_end && !n4_failed) {
+        N4DotParts(W_action_head_0_weight+i*544+n4_actionPart*176,n4_inputSize,0);
+        if(n4_actionPart==0) {
+            n4_actionContextWhole[i]=n4_dotWhole;
+            n4_actionContextRemainder[i]=n4_dotRemainder;
+        }
+        else if(n4_actionPart<3) {
+            n4_actionWhole[n4_actionPart-1][n4_actionToken][i]=n4_dotWhole;
+            n4_actionRemainder[n4_actionPart-1][n4_actionToken][i]=n4_dotRemainder;
+        }
+        else {
+            whole=N4WeightRaw(W_action_head_0_bias+i)+n4_actionContextWhole[i]
+                +n4_actionWhole[0][n4_actionSource][i]+n4_actionWhole[1][n4_actionTarget][i]+n4_dotWhole;
+            remainder=n4_actionContextRemainder[i]+n4_actionRemainder[0][n4_actionSource][i]
+                +n4_actionRemainder[1][n4_actionTarget][i]+n4_dotRemainder;
+            n4_work[0][i]=N4Gelu(N4FromRaw(N4Finish(whole,remainder)));
+        }
+        i+=1;
+    }
+}
+void N4ActionProject (int part, int token) {
+    int i=0;
+    int start=0;
+    int chunk;
+    if(part<0 || part>3 || token<0 || (part<3 && token>=n4_count) || (part==3 && token>=88)) { N4Fail("action projection bounds"); return; }
+    n4_inputSize=176; n4_inputMaximum=0;
+    if(part==3) { n4_inputSize=16; }
+    while(i<n4_inputSize) {
+        if(part==0) { n4_input[i]=N4Raw(n4_context[i]); }
+        else if(part==3) { n4_input[i]=N4WeightRaw(W_action_embedding+token*16+i); }
+        else { n4_input[i]=N4Raw(n4_tokens[token][i]); }
+        n4_inputMaximum=MaxI(n4_inputMaximum,AbsI(n4_input[i])); i+=1;
+    }
+    n4_chunk=MaxI(1,2147480000/N4Maximum(W_action_head_0_weight)/MaxI(1,n4_inputMaximum));
+    n4_actionPart=part; n4_actionToken=token;
+    chunk=MaxI(1,16384/n4_inputSize);
+    while(start<176 && !n4_failed && !n4_cancelled) {
+        n4_start=start; n4_end=MinI(176,start+chunk);
+        N4Run(3,(n4_end-start)*n4_inputSize); start+=chunk;
+    }
+    if(part>0 && part<3 && !n4_failed && !n4_cancelled) { n4_actionValid[part-1][token]=true; }
+}
+void N4BeginActionHeads () {
+    int i=0;
+    while(i<59) { n4_actionValid[0][i]=false; n4_actionValid[1][i]=false; i+=1; }
+    N4ActionProject(0,0);
+}
+void N4ActionHidden (int action) {
+    n4_actionSource=n4_map[n4_source[action]]; n4_actionTarget=n4_map[n4_target[action]];
+    if(!n4_actionValid[0][n4_actionSource]) { N4ActionProject(1,n4_actionSource); }
+    if(!n4_actionValid[1][n4_actionTarget]) { N4ActionProject(2,n4_actionTarget); }
+    N4ActionProject(3,action);
+}
+void N4Norm (int source, int destination, int rows, int size, int gamma, int beta, bool gelu) {
+    int row = 0;
+    int i;
+    fixed mean;
+    fixed variance;
+    fixed diff;
+    fixed scale;
+    fixed value;
+    fixed rootSize;
+    int rawSum;
+    int multiplier;
+    int whole;
+    int remainder;
+    int x;
+    int product;
+    if(size<1 || size>176) { N4Fail("normalization size"); return; }
+    rootSize=SquareRoot(IntToFixed(size));
+    while (row < rows && !n4_failed && !n4_cancelled) {
+        rawSum = 0; variance = 0.0; scale = 4.0; i = 0;
+        while (i < size) {
+            rawSum += N4Raw(n4_work[source][row*size+i]);
+            if (AbsF(n4_work[source][row*size+i]) >= 16.0) { scale = 1.0; }
+            i += 1;
+        }
+        // Center in the scaled domain; dividing an unscaled integer mean
+        // first discards two bits before the low-variance rows are normalized.
+        multiplier=FixedToInt(scale); rawSum*=multiplier;
+        if(rawSum>=0) { mean=N4FromRaw((rawSum+size/2)/size); }
+        else { mean=N4FromRaw((rawSum-size/2)/size); }
+        i = 0; whole = 0; remainder = 0;
+        while (i < size) {
+            diff = n4_work[source][row*size+i]*scale-mean;
+            x = N4Raw(diff); product = x*(x%4096);
+            whole += x*(x/4096)+product/4096; remainder += product%4096;
+            if(whole<0 || whole>2147480000) { N4Fail("normalization variance range"); return; }
+            i += 1;
+        }
+        // sqrt(sum + epsilon*N*scale^2)/sqrt(N) avoids rounding the variance
+        // after an early integer division. The frozen LayerNorm epsilon is 1e-5.
+        variance = SquareRoot(N4FromRaw(N4Finish(whole,remainder))+IntToFixed(size*multiplier*multiplier)/100000.0);
+        if(variance<=0.0) { N4Fail("normalization denominator"); return; }
+        i = 0;
+        while (i < size) {
+            value = (n4_work[source][row*size+i]*scale-mean)*rootSize/variance*N4Weight(gamma+i)+N4Weight(beta+i);
+            if (gelu) { value = N4Gelu(value); }
+            n4_work[destination][row*size+i] = value; i += 1;
+        }
+        row += 1;
+    }
+}
+
+void N4Sequence (int entity) {
+    int step = n4_offsets[entity];
+    int i;
+    int token;
+    fixed count;
+    fixed total = 0.0;
+    fixed r;
+    fixed z;
+    fixed value;
+    string key = "";
+    int cached;
+    while (step < n4_offsets[entity+1]) {
+        key += FixedToString(n4_sequences[step][0],0)+":"+FixedToString(n4_sequences[step][1],6)+":"+FixedToString(n4_sequences[step][2],0)+";";
+        step += 1;
+    }
+    cached = DataTableGetInt(true,"N4/sequence/"+key)-1;
+    if (cached >= 0 && cached < 64 && n4_sequenceKeys[cached] == key) {
+        n4_sequenceHits += 1; i = 0;
+        while (i < 96) { n4_sequenceEncoding[entity][i] = n4_sequenceCache[cached][i]; i += 1; }
+        return;
+    }
+    n4_sequenceMisses += 1;
+    step = n4_offsets[entity];
+    i = 0; while (i < 96) { n4_sequenceEncoding[entity][i] = 0.0; i += 1; }
+    i = 0; while (i < 64) { n4_hidden[i] = 0.0; i += 1; }
+    while (step < n4_offsets[entity+1] && !n4_failed && !n4_cancelled) {
+        token = FixedToInt(n4_sequences[step][0]); count = n4_sequences[step][1];
+        if (token < 0 || token >= 4144) { N4Fail("token bounds"); return; }
+        i = 0;
+        while (i < 32) {
+            n4_work[0][i] = N4Weight(W_unit_weight+token*32+i);
+            if (n4_sequences[step][2] < 2.0) { n4_sequenceEncoding[entity][64+i] += n4_work[0][i]*count; }
+            i += 1;
+        }
+        if (n4_sequences[step][2] < 2.0) { total += count; }
+        n4_work[0][32] = N4SignedLog(count); n4_work[0][33] = n4_sequences[step][2];
+        N4Linear(0,1,1,34,192,W_sequence_weight_ih_l0,W_sequence_bias_ih_l0);
+        i = 0; while (i < 192) { n4_ih[i] = n4_work[1][i]; i += 1; }
+        i = 0; while (i < 64) { n4_work[0][i] = n4_hidden[i]; i += 1; }
+        N4Linear(0,1,1,64,192,W_sequence_weight_hh_l0,W_sequence_bias_hh_l0);
+        i = 0;
+        while (i < 64) {
+            r = N4Sigmoid(n4_ih[i]+n4_work[1][i]);
+            z = N4Sigmoid(n4_ih[64+i]+n4_work[1][64+i]);
+            value = N4Tanh(n4_ih[128+i]+r*n4_work[1][128+i]);
+            n4_hidden[i] = (1.0-z)*value+z*n4_hidden[i]; i += 1;
+        }
+        step += 1;
+    }
+    i = 0;
+    while (i < 64) { n4_sequenceEncoding[entity][i] = n4_hidden[i]; i += 1; }
+    i = 0;
+    while (i < 32) { n4_sequenceEncoding[entity][64+i] /= MaxF(1.0,total); i += 1; }
+    if (!n4_failed && !n4_cancelled) {
+        cached = n4_sequenceSlot; n4_sequenceSlot = (n4_sequenceSlot+1)%64;
+        if (n4_sequenceKeys[cached] != "") { DataTableValueRemove(true,"N4/sequence/"+n4_sequenceKeys[cached]); }
+        n4_sequenceKeys[cached] = key; DataTableSetInt(true,"N4/sequence/"+key,cached+1);
+        i = 0; while (i < 96) { n4_sequenceCache[cached][i] = n4_sequenceEncoding[entity][i]; i += 1; }
+    }
+}
+
+void N4Pack () {
+    int i = 0;
+    int a;
+    int row;
+    while (i < 59) { n4_map[i] = 0; i += 1; }
+    i = 0; while (i < 53) { n4_keep[i] = n4_present[i] || (i < 21 && n4_cards[i][2] > 0.0); i += 1; }
+    a = 0;
+    while (a < 88) {
+        if (n4_mask[a]) {
+            row = n4_source[a]; if (row > 0 && row <= 53) { n4_keep[row-1] = true; }
+            row = n4_target[a]; if (row > 0 && row <= 53) { n4_keep[row-1] = true; }
+        }
+        a += 1;
+    }
+    n4_count = 1; n4_original[0] = 0; n4_classes[0] = 0; n4_keys[0] = true;
+    i = 0;
+    while (i < 53) {
+        if (n4_keep[i]) {
+            n4_map[i+1] = n4_count; n4_original[n4_count] = i+1;
+            n4_classes[n4_count] = FixedToInt(Pow2(n4_cards[i][0]*1.442695040889)-1.0+0.5)+1;
+            n4_keys[n4_count] = n4_present[i]; n4_count += 1;
+        }
+        i += 1;
+    }
+    i = 0;
+    while (i < 4) {
+        if (n4_heroes[i] > 0) {
+            n4_map[54+i] = n4_count; n4_original[n4_count] = 54+i;
+            n4_classes[n4_count] = 5; n4_keys[n4_count] = true; n4_count += 1;
+        }
+        i += 1;
+    }
+    n4_original[n4_count] = 58; n4_classes[n4_count] = 6; n4_keys[n4_count] = true; n4_count += 1;
+}
+
+void N4Encode () {
+    int i;
+    int row;
+    int original;
+    int hero;
+    int position;
+    fixed total = 0.0;
+    N4Sequence(0);
+    row = 1;
+    while (row < n4_count && !n4_failed && !n4_cancelled) {
+        original = n4_original[row];
+        if (original < 54) {
+            N4Sequence(original);
+            i = 0; while (i < 88) { n4_work[0][i] = n4_cards[original-1][i]; i += 1; }
+            i = 0;
+            while (i < 32) {
+                n4_work[0][88+i] = N4Weight(W_template_weight+n4_ids[original-1]*32+i);
+                n4_work[0][184+i] = n4_sequenceEncoding[original][64+i]; i += 1;
+            }
+            i = 0; while (i < 64) { n4_work[0][120+i] = n4_sequenceEncoding[original][i]; i += 1; }
+            N4Linear(0,1,1,216,176,W_card_0_weight,W_card_0_bias);
+            N4Norm(1,0,1,176,W_card_1_weight,W_card_1_bias,true);
+            position = (n4_classes[row]-1)*33+FixedToInt(Pow2(n4_cards[original-1][1]*1.442695040889)-1.0+0.5);
+            if (position < 0 || position >= 132) { N4Fail("position bounds"); return; }
+            i = 0; while (i < 176) { n4_tokens[row][i] = n4_work[0][i]+N4Weight(W_position_table+position*176+i); i += 1; }
+        }
+        else if (original < 58) {
+            hero = original-54;
+            if (n4_heroes[hero] >= 96) { N4Fail("hero bounds"); return; }
+            i = 0; while (i < 46) { n4_work[0][i] = n4_heroFeatures[hero][i]; i += 1; }
+            i = 0; while (i < 24) { n4_work[0][46+i] = N4Weight(W_hero_embedding_weight+n4_heroes[hero]*24+i); i += 1; }
+            N4Linear(0,1,1,70,176,W_hero_0_weight,W_hero_0_bias);
+            N4Norm(1,0,1,176,W_hero_1_weight,W_hero_1_bias,true);
+            i = 0; while (i < 176) { n4_tokens[row][i] = n4_work[0][i]; i += 1; }
+        }
+        else { i = 0; while (i < 176) { n4_tokens[row][i] = N4Weight(W_register_token+i); i += 1; } }
+        row += 1;
+    }
+    i = 0; while (i < 32) { n4_context[i] = 0.0; i += 1; }
+    row = 0;
+    while (row < 301 && !n4_failed && !n4_cancelled) {
+        if (n4_pool[row] > 0.0) {
+            if (!n4_poolValid[row] || n4_poolPrevious[row] != n4_pool[row]) {
+                i = 0; while (i < 32) { n4_work[0][i] = N4Weight(W_template_weight+row*32+i); i += 1; }
+                n4_work[0][32] = N4SignedLog(n4_pool[row]);
+                N4Linear(0,1,1,33,32,W_pool_encoder_0_weight,W_pool_encoder_0_bias);
+                i = 0; while (i < 32) { n4_poolCache[row][i] = N4Gelu(n4_work[1][i]); i += 1; }
+                n4_poolPrevious[row] = n4_pool[row]; n4_poolValid[row] = !n4_failed && !n4_cancelled; n4_poolMisses += 1;
+            }
+            else { n4_poolHits += 1; }
+            i = 0; while (i < 32) { n4_context[i] += n4_poolCache[row][i]*n4_pool[row]; i += 1; }
+            total += n4_pool[row];
+        }
+        row += 1;
+    }
+    i = 0; while (i < 65) { n4_work[0][i] = n4_global[i]; i += 1; }
+    i = 0; while (i < 64) { n4_work[0][65+i] = n4_sequenceEncoding[0][i]; i += 1; }
+    i = 0; while (i < 32) { n4_work[0][129+i] = n4_context[i]/MaxF(1.0,total); i += 1; }
+    N4Linear(0,1,1,161,176,W_global_encoder_0_weight,W_global_encoder_0_bias);
+    N4Norm(1,0,1,176,W_global_encoder_1_weight,W_global_encoder_1_bias,true);
+    i = 0; while (i < 176) { n4_tokens[0][i] = n4_work[0][i]; i += 1; }
+}
+
+// The generated layer dispatcher only supplies offsets. All four blocks share
+// one kernel; relation IDs and empty-key masks are evaluated on original slots.
+int N4BlockOffset (int layer, int field);
+fixed N4QueryDot (int row, int key, int start) {
+    int i = 0;
+    int whole = 0;
+    int remainder = 0;
+    int x;
+    int w;
+    int product;
+    while (i < 44) {
+        x = n4_qkv[row][start+i]; w = n4_qkv[key][176+start+i];
+        product = w*(x%4096); whole += w*(x/4096)+product/4096; remainder += product%4096; i += 1;
+    }
+    return N4FromRaw(N4Finish(whole,remainder));
+}
+fixed N4ValueDot (int column) {
+    int i = 0;
+    int whole = 0;
+    int remainder = 0;
+    int sum;
+    int end;
+    int chunk = MaxI(1,n4_valueChunk[n4_head]);
+    while (i < n4_count) {
+        end=MinI(n4_count,i+chunk); sum=0;
+        while(i<end) { sum+=n4_probRaw[i]*n4_qkv[i][column]; i+=1; }
+        whole+=sum/4096; remainder+=sum%4096;
+    }
+    return N4FromRaw(N4Finish(whole,remainder));
+}
+void N4Attention () {
+    int row = n4_row;
+    int head = n4_head;
+    int key = 0;
+    int i;
+    int relation;
+    int a = n4_original[row];
+    int b;
+    int same;
+    fixed value;
+    fixed maximum = -100000.0;
+    fixed total = 0.0;
+    while (key < n4_count) {
+        value = -100000.0;
+        if (n4_keys[key]) {
+            b = n4_original[key]; relation = 0; same = 0;
+            if (a >= 15 && a <= 21 && b >= 15 && b <= 21) { relation = a-b+7; }
+            if (a > 0 && a < 54 && n4_links[a-1] > 0 && n4_links[a-1] == b) { relation = 14; }
+            else if (b > 0 && b < 54 && n4_links[b-1] > 0 && n4_links[b-1] == a) { relation = 15; }
+            if (a > 0 && a < 54 && b > 0 && b < 54 && n4_keys[row] && n4_ids[a-1] > 0 && n4_ids[a-1] == n4_ids[b-1]) { same = 1; }
+            value = N4QueryDot(row,key,head*44);
+            value = value*0.150755672289+N4Weight(N4BlockOffset(n4_layer,12)+relation*4+head)
+                +N4Weight(N4BlockOffset(n4_layer,13)+same*4+head)
+                +N4Weight(N4BlockOffset(n4_layer,14)+head*49+n4_classes[row]*7+n4_classes[key]);
+        }
+        n4_scores[key] = value; maximum = MaxF(maximum,value); key += 1;
+    }
+    key = 0;
+    while (key < n4_count) {
+        n4_prob[key] = 0.0;
+        if (n4_keys[key]) { n4_prob[key] = N4Exp(n4_scores[key]-maximum); total += n4_prob[key]; }
+        // The 44 value columns reuse this exact Q12 conversion, including zeros.
+        n4_probRaw[key] = N4Raw(n4_prob[key]);
+        // SC2 Pow2 can produce tiny negative raw values near underflow; retain them.
+        if(AbsI(n4_probRaw[key])>4096) { N4Fail("attention weight range"); return; }
+        key += 1;
+    }
+    if (total <= 0.0) { N4Fail("attention normalization"); return; }
+    i = 0;
+    while (i < 44) {
+        n4_work[0][row*176+head*44+i] = N4ValueDot(352+head*44+i)/total; i += 1;
+    }
+}
+void N4CopyTokens () {
+    int row = 0;
+    int i;
+    while (row < n4_count) { i = 0; while (i < 176) { n4_work[0][row*176+i] = n4_tokens[row][i]; i += 1; } row += 1; }
+}
+void N4AddTokens () {
+    int row = 0;
+    int i;
+    while (row < n4_count) { i = 0; while (i < 176) { n4_tokens[row][i] += n4_work[1][row*176+i]; i += 1; } row += 1; }
+}
+void N4Block (int layer) {
+    int row;
+    int i;
+    int head;
+    int end;
+    int maximum;
+    int value;
+    n4_layer = layer;
+    N4CopyTokens();
+    N4Norm(0,1,n4_count,176,N4BlockOffset(layer,0),N4BlockOffset(layer,1),false);
+    N4Linear(1,0,n4_count,176,528,N4BlockOffset(layer,2),N4BlockOffset(layer,3));
+    head=0; while(head<4) { n4_valueMaximum[head]=0; head+=1; }
+    row = 0;
+    while (row < n4_count) {
+        i=0; while(i<352) { n4_qkv[row][i]=N4Raw(n4_work[0][row*528+i]); i+=1; }
+        head=0;
+        while(head<4) {
+            maximum=n4_valueMaximum[head]; end=352+(head+1)*44;
+            while(i<end) {
+                value=N4Raw(n4_work[0][row*528+i]); n4_qkv[row][i]=value;
+                maximum=MaxI(maximum,AbsI(value)); i+=1;
+            }
+            n4_valueMaximum[head]=maximum; head+=1;
+        }
+        row+=1;
+    }
+    // |probabilityRaw|<=4096. This batch bound keeps every integer sum below
+    // 524287*4096, including cancellation-heavy rows. Divide only per batch;
+    // N4Finish still rounds the exact complete dot once, in the same key order.
+    head=0;
+    while(head<4) { n4_valueChunk[head]=MaxI(1,524287/MaxI(1,n4_valueMaximum[head])); head+=1; }
+    row = 0;
+    while (row < n4_count && !n4_failed && !n4_cancelled) {
+        head = 0;
+        while (head < 4 && !n4_failed && !n4_cancelled) { n4_row = row; n4_head = head; N4Run(2,n4_count*96); head += 1; }
+        row += 1;
+    }
+    N4Linear(0,1,n4_count,176,176,N4BlockOffset(layer,4),N4BlockOffset(layer,5));
+    N4AddTokens(); N4CopyTokens();
+    N4Norm(0,1,n4_count,176,N4BlockOffset(layer,6),N4BlockOffset(layer,7),false);
+    N4Linear(1,0,n4_count,176,352,N4BlockOffset(layer,8),N4BlockOffset(layer,9));
+    i = 0; while (i < n4_count*352) { n4_work[0][i] = N4Gelu(n4_work[0][i]); i += 1; }
+    N4Linear(0,1,n4_count,352,176,N4BlockOffset(layer,10),N4BlockOffset(layer,11));
+    N4AddTokens();
+}
+
+void N4Heads () {
+    int i;
+    int row;
+    int zone;
+    int capacity;
+    int original;
+    int action;
+    int kind;
+    fixed count;
+    fixed maximum;
+    fixed total;
+    fixed kindMaximum = -100000.0;
+    fixed kindTotal = 0.0;
+    fixed score;
+    N4CopyTokens(); N4Norm(0,1,n4_count,176,W_final_norm_weight,W_final_norm_bias,false);
+    row = 0; while (row < n4_count) { i = 0; while (i < 176) { n4_tokens[row][i] = n4_work[1][row*176+i]; i += 1; } row += 1; }
+    i = 0; while (i < 884) { n4_work[0][i] = 0.0; i += 1; }
+    i = 0; while (i < 176) { n4_work[0][i] = n4_tokens[0][i]; i += 1; }
+    zone = 0;
+    while (zone < 4) {
+        capacity = 32;
+        if (zone == 0) { capacity = 8; } else if (zone == 1) { capacity = 6; } else if (zone == 2) { capacity = 7; }
+        count = 0.0; row = 1;
+        while (row < n4_count) {
+            original = n4_original[row];
+            if (original < 54 && n4_classes[row] == zone+1 && ((original <= 21 && n4_cards[original-1][2] > 0.0) || (original > 21 && n4_present[original-1]))) {
+                count += 1.0; i = 0;
+                while (i < 176) { n4_work[0][176+zone*176+i] += n4_tokens[row][i]/IntToFixed(capacity); i += 1; }
+            }
+            row += 1;
+        }
+        n4_work[0][880+zone] = count/IntToFixed(capacity); zone += 1;
+    }
+    N4Linear(0,1,1,884,176,W_readout_0_weight,W_readout_0_bias);
+    N4Norm(1,0,1,176,W_readout_1_weight,W_readout_1_bias,true);
+    i = 0; while (i < 176) { n4_context[i] = n4_work[0][i]; i += 1; }
+    N4Linear(0,1,1,176,14,W_kind_head_weight,W_kind_head_bias);
+    kind = 0; while (kind < 14) { n4_kindLogits[kind] = n4_work[1][kind]; n4_kindCounts[kind] = 0; kind += 1; }
+    N4BeginActionHeads();
+    if(n4_failed || n4_cancelled) { return; }
+    action = 0;
+    while (action < 88 && !n4_failed && !n4_cancelled) {
+        n4_logits[action] = -100000.0;
+        if (n4_mask[action]) {
+            kind = n4_types[action]; n4_kindCounts[kind] += 1;
+            N4ActionHidden(action);
+            if(n4_failed || n4_cancelled) { return; }
+            N4Linear(0,1,1,176,1,W_action_head_2_weight,W_action_head_2_bias);
+            if(n4_failed || n4_cancelled) { return; }
+            n4_logits[action] = n4_work[1][0];
+        }
+        action += 1;
+    }
+    kind = 0;
+    while (kind < 14) {
+        if (n4_kindCounts[kind] > 0) {
+            maximum = -100000.0; action = 0;
+            while (action < 88) { if (n4_mask[action] && n4_types[action] == kind) { maximum = MaxF(maximum,n4_logits[action]); } action += 1; }
+            total = 0.0; action = 0;
+            while (action < 88) { if (n4_mask[action] && n4_types[action] == kind) { total += N4Exp(n4_logits[action]-maximum); } action += 1; }
+            n4_normalizers[kind] = maximum+N4Log(total);
+            n4_kindLogits[kind] += N4Weight(W_kind_evidence+kind)*maximum+N4Weight(W_kind_evidence+14+kind)*(n4_normalizers[kind]-N4LogInt(n4_kindCounts[kind]-1));
+            kindMaximum = MaxF(kindMaximum,n4_kindLogits[kind]);
+        }
+        kind += 1;
+    }
+    kind = 0; while (kind < 14) { if (n4_kindCounts[kind] > 0) { kindTotal += N4Exp(n4_kindLogits[kind]-kindMaximum); } kind += 1; }
+    if (kindTotal <= 0.0) { N4Fail("no legal action"); return; }
+    maximum = -100000.0; action = 0; n4_selected = -1;
+    while (action < 88) {
+        if (n4_mask[action]) {
+            kind = n4_types[action]; score = n4_logits[action]-n4_normalizers[kind]+n4_kindLogits[kind]-kindMaximum-N4Log(kindTotal);
+            n4_logits[action] = score;
+            if (score > maximum) { maximum = score; n4_selected = action; }
+        }
+        action += 1;
+    }
+}
+bool N4ValidateInput () {
+    int row = 0;
+    int i;
+    bool legal = false;
+    if (n4_offsets[0] != 0 || n4_offsets[54] < 1 || n4_offsets[54] > 16384) { N4Fail("sequence offsets"); return false; }
+    while (row < 54) {
+        if (n4_offsets[row] < 0 || n4_offsets[row] > n4_offsets[row+1]) { N4Fail("sequence order"); return false; }
+        row += 1;
+    }
+    row = 0;
+    while (row < 53) {
+        if (n4_ids[row] < 0 || n4_ids[row] > 305 || (n4_links[row] != 0 && (n4_links[row] < 15 || n4_links[row] > 21))) { N4Fail("entity identity"); return false; }
+        i = 0; while (i < 88) { if (AbsF(n4_cards[row][i]) >= 64.0) { N4Fail("card feature range"); return false; } i += 1; }
+        if (n4_cards[row][0] < 0.0 || n4_cards[row][0] > 1.387 || n4_cards[row][1] < 0.0 || n4_cards[row][1] > 3.498) { N4Fail("entity position"); return false; }
+        row += 1;
+    }
+    row = 0;
+    while (row < 4) {
+        if (n4_heroes[row] < 0 || n4_heroes[row] >= 96) { N4Fail("hero identity"); return false; }
+        i = 0; while (i < 46) { if (AbsF(n4_heroFeatures[row][i]) >= 64.0) { N4Fail("hero feature range"); return false; } i += 1; }
+        row += 1;
+    }
+    i = 0; while (i < 65) { if (AbsF(n4_global[i]) >= 64.0) { N4Fail("global feature range"); return false; } i += 1; }
+    i = 0; while (i < 301) { if (n4_pool[i] < 0.0 || n4_pool[i] > 4096.0) { N4Fail("pool range"); return false; } i += 1; }
+    i = 0;
+    while (i < n4_offsets[54]) {
+        if (n4_sequences[i][0] < 0.0 || n4_sequences[i][0] >= 4144.0 || n4_sequences[i][0] != IntToFixed(FixedToInt(n4_sequences[i][0]))) { N4Fail("token identity"); return false; }
+        if (AbsF(n4_sequences[i][1]) > 4096.0 || n4_sequences[i][2] < 0.0 || n4_sequences[i][2] > 12.0) { N4Fail("sequence feature range"); return false; }
+        i += 1;
+    }
+    i = 0; while (i < 88) { legal = legal || n4_mask[i]; i += 1; }
+    if (!legal) { N4Fail("no legal action"); }
+    return legal;
+}
+void N4Forward () {
+    int layer = 0;
+    int action=0;
+    int count=0;
+    int only=-1;
+    n4_selected = -1;
+    if (!N4ValidateInput()) { return; }
+    if(n4_failed || n4_cancelled) { return; }
+    while(action<88) { if(n4_mask[action]) { only=action; count+=1; } action+=1; }
+    // The normalized masked distribution is exactly a point mass. Keep input
+    // validation and the bridge's fresh snapshot/commit checks on this path.
+    if(count==1) {
+        action=0; while(action<88) { n4_logits[action]=-100000.0; action+=1; }
+        n4_logits[only]=0.0; n4_selected=only; n4_forcedDecisions+=1; return;
+    }
+    n4_fullDecisions+=1;
+    N4Pack(); N4Encode();
+    while (layer < 4 && !n4_failed && !n4_cancelled) { N4Block(layer); layer += 1; }
+    if (!n4_failed && !n4_cancelled) { N4Heads(); }
+}

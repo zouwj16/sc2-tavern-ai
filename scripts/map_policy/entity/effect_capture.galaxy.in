@@ -1,0 +1,10 @@
+string n5_captureProgram;
+int n5_captureOrdinal;
+
+string N5CaptureEffectRead (string program,int ordinal) {
+    string result=gf_获得子特效字符串(program,ordinal);
+    // This getter contains no wait/yield. The enclosing assignment copies
+    // these exact argument values immediately into its own GUI locals.
+    n5_captureProgram=program;n5_captureOrdinal=ordinal;
+    return result;
+}

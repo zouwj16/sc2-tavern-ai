@@ -1,0 +1,36 @@
+// This cursor exists only in the model input. Native UI and card rules keep
+// their original selection. Explicit actions, receipts and removals update it.
+bool[17] n4_cursorValid;
+int[17] n4_cursorRound;
+int[17] n4_cursorSlot;
+bool N4CursorHeroChoice (int purpose) { return HERO_CHOICES; }
+int N4ModelSelected (int player) {
+    if(player<1 || player>16) { return 0; }
+    if(n4_cursorValid[player] && n4_cursorRound[player]==gv_回合数) { return n4_cursorSlot[player]; }
+    return gv_玩家已选择的卡牌[player];
+}
+void N4CursorPreserve (int player) {
+    int selected=N4ModelSelected(player);
+    if(player<1 || player>16) { return; }
+    n4_cursorSlot[player]=selected; n4_cursorRound[player]=gv_回合数; n4_cursorValid[player]=true;
+}
+void N4CursorForget (int player) {
+    if(player>=1 && player<=16) { n4_cursorValid[player]=false; }
+}
+void N4CursorClear (int player) {
+    if(player<1 || player>16 || !n4_owned[player]) { return; }
+    n4_cursorSlot[player]=0; n4_cursorRound[player]=gv_回合数; n4_cursorValid[player]=true;
+}
+void N4CursorRemoved (int player, int slot) {
+    if(slot>0 && N4ModelSelected(player)==slot) { N4CursorClear(player); }
+}
+void N4CursorChoice (int player, int purpose) {
+    if(player<1 || player>16 || !n4_owned[player]) { return; }
+    if(N4CursorHeroChoice(purpose)) { N4CursorPreserve(player); }
+    else { N4CursorForget(player); }
+}
+void N4CursorAction (int player, int action, int stage, int purpose) {
+    if(action==86 || (action>=34 && action<=40 && stage>0)) { N4CursorPreserve(player); }
+    else if(action==0 || (action>=4 && action<=33) || (action>=41 && action<=52)
+        || (action>=34 && action<=40) || (action>=53 && action<=85 && !N4CursorHeroChoice(purpose))) { N4CursorForget(player); }
+}

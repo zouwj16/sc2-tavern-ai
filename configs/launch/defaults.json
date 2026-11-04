@@ -1,0 +1,14 @@
+{
+  "root": ".",
+  "hours": 4,
+  "max_restarts": 3,
+  "profile": "configs/training/ppo.json",
+  "storage_root": "runs",
+  "reserved_gpus": [],
+  "minimum_gpu_memory_mb": 8192,
+  "minimum_available_ram_gb": {
+    "train": 16,
+    "distill": 64
+  },
+  "minimum_free_disk_gb": 16
+}

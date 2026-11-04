@@ -1,0 +1,228 @@
+int[17][31] n4_choicePurpose;
+int[17][31] n4_choiceOrigin;
+int[17][31] n4_choiceRole;
+int n4_choice;
+int n4_choiceKind;
+int n4_choiceCount;
+int n4_choiceFooter;
+int n4_choiceLinked;
+int n4_choiceRoleIndex;
+int n4_jukeboxTier;
+int n4_jukeboxRace;
+int[33] n4_choiceEntries;
+int N4Between (string data, string first, string last);
+bool N4ChoiceAllowed (int player, int entry) {
+    if (!gv_所有选择对话框[player][n4_choice].lv_所有选项[entry].lv_接受鼠标) { return false; }
+    if (n4_choiceKind==TOKEN("choice:hero_jukebox_tier")) {
+        return gv_所有选择对话框[player][n4_choice].lv_所有选项[entry].lv_值==gv_玩家的酒馆等级[player];
+    }
+    if (n4_choiceKind==TOKEN("choice:hero_starport")) {
+        return gv_所有选择对话框[player][n4_choice].lv_所有选项[entry].lv_值!=N4StarportMode(player);
+    }
+    return true;
+}
+void N4CommitChoice (int player, int choice, int entry) {
+    bool starport=n4_choiceKind==TOKEN("choice:hero_starport");
+    int previous=N4StarportMode(player);
+    int selected=gv_所有选择对话框[player][choice].lv_所有选项[entry].lv_值;
+    gf_选择对话框执行选择(player,choice,entry);
+    if(starport && selected!=previous && N4StarportMode(player)==selected) { n4_starportCommittedRound[player]=gv_回合数; }
+}
+bool N4EvolutionConvertible (int player, string original, string replacement) {
+    int slot=1;
+    int unitIndex;
+    string kind;
+    string elite=gf_获得精英变种(original);
+    while(slot<=7) {
+        if(gv_cards_of_players[player][slot].lv_index!=0) {
+            unitIndex=1;
+            while(unitIndex<=gv_cards_of_players[player][slot].lv_units) {
+                kind=gv_cards_of_players[player][slot].lv_unitType[unitIndex];
+                if(kind==original || kind=="Larva" || (kind==elite && replacement!=elite)) { return true; }
+                unitIndex+=1;
+            }
+        }
+        slot+=1;
+    }
+    return false;
+}
+void N4MaskEvolution (int player) {
+    int i=1;
+    int first=0;
+    bool any=false;
+    string mutation;
+    while(i<=n4_choiceCount) {
+        if(n4_mask[52+i]) {
+            if(first==0) { first=i; }
+            mutation=gf_子特效字符串的第n个关键词(gv_所有选择对话框[player][n4_choice].lv_所有选项[n4_choiceEntries[i]].lv_值字符串,5);
+            n4_mask[52+i]=N4EvolutionConvertible(player,gf_子特效字符串的关键词第n个内部(mutation,2),gf_子特效字符串的关键词第n个内部(mutation,3));
+            if(n4_mask[52+i]) { any=true; }
+        }
+        i+=1;
+    }
+    // Keep a free no-op when no mutation can affect the board.
+    if(!any && first>0) { n4_mask[52+first]=true; }
+}
+void N4TagChoice (int player, int purpose, int origin, int role) {
+    int choice=gv_最新创建的选择对话框索引[player];
+    if(choice<1 || choice>30) { return; }
+    n4_choicePurpose[player][choice]=purpose;
+    n4_choiceOrigin[player][choice]=origin;
+    n4_choiceRole[player][choice]=role;
+    if(role>0) { DataTableSetInt(true,"N4/choice-role/"+IntToString(player)+"/"+IntToString(choice),N4FindRoleIndex(player,origin,role)); }
+    else { DataTableSetInt(true,"N4/choice-role/"+IntToString(player)+"/"+IntToString(choice),0); }
+    if(purpose==TOKEN("choice:hero_jukebox_card")) {
+        DataTableSetInt(true,"N4/menu-tier/"+IntToString(player)+"/"+IntToString(choice),N4Between(gv_选择对话框触发选项值字符串,"(",")"));
+        DataTableSetInt(true,"N4/menu-race/"+IntToString(player)+"/"+IntToString(choice),N4Between(gv_选择对话框触发选项值字符串,"[","]"));
+    }
+}
+int N4Between (string data, string first, string last) {
+    return StringToInt(StringSub(data,StringFind(data,first,c_stringCase)+1,StringFind(data,last,c_stringCase)-1));
+}
+int N4InstanceSlot (int player, int instance) {
+    int slot=1;
+    while(slot<=7) { if(gv_cards_of_players[player][slot].lv_index!=0 && gv_cards_of_players[player][slot].lv_location2==instance) { return slot; } slot+=1; }
+    return 0;
+}
+int N4CurrentChoice (int player) {
+    int choice=gv_当前有效的选择对话框索引[player];
+    if(gv_选择对话框有效索引列表长度[player]<=0) { return 0; }
+    if(choice<=0 || choice>30 || gv_所有选择对话框[player][choice].lv_选项数量<=0) { choice=gv_选择对话框有效索引列表[player][1]; }
+    return choice;
+}
+bool N4ReadChoice (int player) {
+    int i;
+    trigger footer;
+    string data;
+    n4_choice=N4CurrentChoice(player);
+    n4_choiceCount=0; n4_choiceFooter=0; n4_choiceLinked=0; n4_choiceRoleIndex=0;
+    n4_jukeboxTier=0; n4_jukeboxRace=0;
+    if(n4_choice==0) { return true; }
+    if(n4_choice<1 || n4_choice>30) { n4_adapterError="choice registry capacity"; return false; }
+    if(n4_choiceRole[player][n4_choice]<0 || n4_choiceRole[player][n4_choice]>300) { n4_adapterError="choice role capacity"; return false; }
+    n4_choiceCount=gv_所有选择对话框[player][n4_choice].lv_选项数量;
+    if(n4_choiceCount<1 || n4_choiceCount>32 || n4_choiceCount>gv__选项数量上限) { n4_adapterError="choice action capacity"; return false; }
+    n4_choiceKind=n4_choicePurpose[player][n4_choice];
+    i=1; while(i<=32) { n4_choiceEntries[i]=i; i+=1; }
+    if(n4_choiceKind==TOKEN("choice:hero_raynor") && n4_choiceCount==2) { n4_choiceEntries[1]=2; n4_choiceEntries[2]=1; }
+    n4_choiceLinked=n4_choiceOrigin[player][n4_choice];
+    n4_choiceRoleIndex=DataTableGetInt(true,"N4/choice-role/"+IntToString(player)+"/"+IntToString(n4_choice));
+    if(n4_choiceRoleIndex<0) { n4_adapterError="ambiguous executable rule role"; return false; }
+    if(n4_choiceKind==0) { n4_choiceKind=TOKEN("choice:"); }
+    footer=gv_所有选择对话框[player][n4_choice].lv_下方触发器;
+    if(footer==gt_玩家放弃升级获得1瓦斯) {
+        n4_choiceFooter=TOKEN("footer:decline_upgrade");
+        n4_choiceLinked=N4InstanceSlot(player,gv_所有选择对话框[player][n4_choice].lv_关联值);
+    }
+    if(n4_choiceKind==TOKEN("choice:hero_evolution")) { n4_choiceFooter=TOKEN("footer:hero_evolution_refresh"); }
+    if(n4_choiceKind==TOKEN("choice:hero_jukebox_race")) {
+        data=gv_所有选择对话框[player][n4_choice].lv_所有选项[1].lv_值字符串;
+        n4_jukeboxTier=N4Between(data,"(",")");
+    }
+    if(n4_choiceKind==TOKEN("choice:hero_jukebox_card")) {
+        data=gv_选择对话框触发选项值字符串;
+        // These memories are copied at this player's creation boundary below.
+        n4_jukeboxTier=DataTableGetInt(true,"N4/menu-tier/"+IntToString(player)+"/"+IntToString(n4_choice));
+        n4_jukeboxRace=DataTableGetInt(true,"N4/menu-race/"+IntToString(player)+"/"+IntToString(n4_choice));
+    }
+    if(n4_choiceLinked<0 || n4_choiceLinked>7) { n4_adapterError="choice origin outside board"; return false; }
+    return true;
+}
+int N4ChoiceEntry (int logical) { if(logical<1 || logical>32) { return 0; } return n4_choiceEntries[logical]; }
+void N4ChoiceContext (int player) {
+    int role;
+    if(n4_choice==0) { return; }
+    N4Append(n4_choiceKind,1.0,6);
+    role=n4_choiceRole[player][n4_choice];
+    if(role>0) { N4Append(n4_effectToken[role],1.0,3); }
+    N4Append(TOKEN("meta:origin"),IntToFixed(n4_choiceLinked),8);
+    N4Append(TOKEN("meta:role_index"),IntToFixed(n4_choiceRoleIndex),9);
+    if(n4_choiceFooter>0) { N4Append(n4_choiceFooter,1.0,6); }
+}
+bool N4Option (int player, int row, int slot) {
+    int kind=gv_所有选择对话框[player][n4_choice].lv_所有选项[slot].lv_类型;
+    int value=gv_所有选择对话框[player][n4_choice].lv_所有选项[slot].lv_值;
+    string mode=gv_所有选择对话框[player][n4_choice].lv_所有选项[slot].lv_值字符串;
+    int linked=n4_choiceLinked;
+    int role=n4_choiceRole[player][n4_choice];
+    int token;
+    string mutation;
+    string unitKind;
+    if(kind<0 || kind>4) { n4_adapterError="unknown option kind"; return false; }
+    if(kind==4) { linked=N4InstanceSlot(player,gv_所有选择对话框[player][n4_choice].lv_所有选项[slot].lv_受影响值); }
+    n4_cards[row][38]=N4LogInt(BoolToInt(gv_所有选择对话框[player][n4_choice].lv_所有选项[slot].lv_布尔));
+    n4_cards[row][39]=N4LogInt(BoolToInt(N4ChoiceAllowed(player,slot)));
+    n4_cards[row][40]=N4LogInt(linked);
+    n4_cards[row][41]=N4LogInt(BoolToInt(linked>0 && N4OriginGold(player,linked)));
+    n4_cards[row][42]=N4LogInt(n4_choiceRoleIndex);
+    if(n4_choiceKind==TOKEN("choice:remove_upgrade")) { n4_cards[row][43]=N4LogInt(1); }
+    if(n4_choiceKind==TOKEN("choice:remove_upgrade_gold")) { n4_cards[row][43]=N4LogInt(2); }
+    if(linked>0 && gv_cards_of_players[player][linked].lv_index!=0) { n4_links[row]=14+linked; }
+    n4_cards[row][81+kind]=1.0;
+    N4Append(n4_choiceKind,1.0,6);
+    if(n4_choiceKind==TOKEN("choice:hero_starport")) {
+        if(value==0) { unitKind="Wraith"; } else if(value==1) { unitKind="VikingFighter"; } else if(value==2) { unitKind="Banshee"; }
+        if(value<3) { N4Append(DataTableGetInt(true,"N4/unit/"+unitKind),1.0,0); }
+        else { N4Append(TOKEN("meta:option_value"),IntToFixed(value),9); }
+        return true;
+    }
+    if(n4_choiceKind==TOKEN("choice:hero_overseer")) {
+        if(value==1) { value=2; } else if(value==2) { value=1; }
+        N4Append(N4RaceToken(value),1.0,6); return true;
+    }
+    if(n4_choiceKind==TOKEN("choice:hero_cyclone") || n4_choiceKind==TOKEN("choice:hero_jukebox_race")) { N4Append(N4RaceToken(value),1.0,6); return true; }
+    if(n4_choiceKind==TOKEN("choice:hero_jukebox_card")) {
+        if(kind==0) { N4Append(TOKEN("hero:next_page"),IntToFixed(N4Between(mode,"<",">")),6); }
+        else { N4Append(TOKEN("operation:receive_card"),1.0,6); }
+        return true;
+    }
+    if(n4_choiceKind==TOKEN("choice:hero_hanson") || n4_choiceKind==TOKEN("choice:hero_jukebox_tier")) { N4Append(TOKEN("meta:option_value"),IntToFixed(value),9); return true; }
+    if(n4_choiceKind==TOKEN("choice:hero_viking")) {
+        if(value==1) { token=TOKEN("hero:raise_tier"); } else if(value==2) { token=TOKEN("hero:lower_tier"); } else { token=TOKEN("hero:destroy_discover"); }
+        N4Append(token,1.0,6); return true;
+    }
+    if(n4_choiceKind==TOKEN("choice:hero_evolution")) {
+        mutation=gf_子特效字符串的第n个关键词(mode,5);
+        value=StringToInt(gf_子特效字符串的关键词第n个内部(mutation,4));
+        unitKind=gf_子特效字符串的关键词第n个内部(mutation,2);
+        token=DataTableGetInt(true,"N4/unit/"+unitKind);
+        if(token<=0) { n4_adapterError="unknown evolution material"; return false; }
+        N4Append(token,IntToFixed(value),0);
+        unitKind=gf_子特效字符串的关键词第n个内部(mutation,3);
+        token=DataTableGetInt(true,"N4/unit/"+unitKind);
+        if(token<=0) { n4_adapterError="unknown evolution result"; return false; }
+        N4Append(token,IntToFixed(value),0); return true;
+    }
+    if(n4_choiceKind==TOKEN("choice:hero_raynor")) {
+        if(value==1) { N4Append(TOKEN("hero:golden_upgrade"),1.0,6); N4Append(N4UpgradeToken(6),1.0,2); }
+        else {
+            N4Append(TOKEN("hero:initial_units"),1.0,6);
+            value=gv_cards_of_players[player][linked].lv_index;
+            if(value>0) { kind=1; while(kind<=gv_所有卡牌模板[value].lv_units) {
+                unitKind=gv_所有卡牌模板[value].lv_unitType[kind];
+                if(DataTableGetBool(true,"N4/nonspecial/"+unitKind)) { N4Append(DataTableGetInt(true,"N4/unit/"+unitKind),1.0,0); }
+                kind+=1;
+            } }
+        }
+        return true;
+    }
+    if(n4_choiceKind==TOKEN("choice:card_variant")) {
+        if(role==86 && linked>0 && gv_cards_of_players[player][linked].lv_evolved) { value=3; }
+        token=DataTableGetInt(true,"N4/branch/"+IntToString(role)+"/"+IntToString(value));
+        if(token<=0) { n4_adapterError="unknown branch option"; return false; }
+        N4Append(TOKEN("operation:branch"),1.0,6); N4Append(token,1.0,4);
+    }
+    else if(kind==1 || kind==2) { if(kind==1) { token=TOKEN("operation:receive_card"); } else { token=TOKEN("operation:display_card"); } N4Append(token,1.0,6); }
+    else if(kind==3 || kind==4) {
+        if(n4_choiceKind==TOKEN("choice:remove_upgrade") || n4_choiceKind==TOKEN("choice:remove_upgrade_gold")) { token=TOKEN("operation:remove_upgrade"); }
+        else if(kind==4) { token=TOKEN("operation:add_upgrade"); } else { token=TOKEN("operation:display_upgrade"); }
+        N4Append(token,1.0,6); N4Append(N4UpgradeToken(value),1.0,2);
+    }
+    else { n4_adapterError="untyped choice callback"; return false; }
+    if(mode!="") {
+        token=DataTableGetInt(true,"N4/option-mode/"+mode);
+        if(token<=0) { n4_adapterError="unreviewed option mode"; return false; }
+        N4Append(token,1.0,7);
+    }
+    return true;
+}

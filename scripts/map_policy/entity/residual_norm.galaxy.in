@@ -1,0 +1,48 @@
+// Split before multiplying: fixed x*4096 overflows at abs(x)>=128.
+int N5NormRaw (fixed x) {
+    int whole;
+    if(x>=256.0 || x<=-256.0) { N4Fail("normalization input range");return 0; }
+    whole=FixedToInt(x);
+    return whole*4096+FixedToInt((x-IntToFixed(whole))*4096.0);
+}
+void N4Norm (int source, int destination, int rows, int size, int gamma, int beta, bool gelu) {
+    int row=0;int i;int rawSum;int multiplier;int whole;int remainder;
+    int x;int quotient;int residual;int product;int term;
+    fixed mean;fixed variance;fixed diff;fixed scale;fixed value;fixed rootSize;
+    if(size<1 || size>176) { N4Fail("normalization size");return; }
+    rootSize=SquareRoot(IntToFixed(size));
+    while(row<rows && !n4_failed && !n4_cancelled) {
+        rawSum=0;variance=0.0;scale=4.0;i=0;
+        while(i<size) {
+            rawSum+=N5NormRaw(n4_work[source][row*size+i]);
+            if(AbsF(n4_work[source][row*size+i])>=16.0) { scale=1.0; }
+            i+=1;
+        }
+        if(n4_failed) { return; }
+        multiplier=FixedToInt(scale);rawSum*=multiplier;
+        if(rawSum>=0) { mean=N4FromRaw((rawSum+size/2)/size); }
+        else { mean=N4FromRaw((rawSum-size/2)/size); }
+        i=0;whole=0;remainder=0;
+        while(i<size) {
+            diff=n4_work[source][row*size+i]*scale-mean;
+            x=N5NormRaw(diff);
+            if(n4_failed) { return; }
+            // x=q*4096+r: x*x/4096=q*q*4096+2*q*r+r*r/4096.
+            // abs(q)<=255, abs(r)<=4095. Every product fits signed int32.
+            quotient=x/4096;residual=x%4096;product=residual*residual;
+            term=quotient*quotient*4096+2*quotient*residual+product/4096;
+            if(term>2147480000-whole) { N4Fail("normalization variance range");return; }
+            whole+=term;remainder+=product%4096;i+=1;
+        }
+        if(remainder/4096>2147480000-whole) { N4Fail("normalization variance range");return; }
+        variance=SquareRoot(N4FromRaw(N4Finish(whole,remainder))+IntToFixed(size*multiplier*multiplier)/100000.0);
+        if(variance<=0.0) { N4Fail("normalization denominator");return; }
+        i=0;
+        while(i<size) {
+            value=(n4_work[source][row*size+i]*scale-mean)*rootSize/variance*N4Weight(gamma+i)+N4Weight(beta+i);
+            if(gelu) { value=N4Gelu(value); }
+            n4_work[destination][row*size+i]=value;i+=1;
+        }
+        row+=1;
+    }
+}

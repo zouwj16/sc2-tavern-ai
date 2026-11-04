@@ -1,0 +1,15 @@
+{
+  "method": "Built-in image_gen local edits, then lossless save and size/format conversion only",
+  "user_selected_base": "codex-clipboard-faef0942-c3fd-4d62-80ff-1206060a06fd.png",
+  "latest_edit": "Intact frame above health above hero; no external alpha mask; thin lower-left hair rail; small inner chamfers",
+  "files": {
+    "ai-frame-ready": {
+      "generated_file": "exec-c0d64a76-c125-48db-adeb-9c6acf746817.png",
+      "sha256": "1f605a1cd409a8d68b48cc007f0e2ea94bd5778dc88cdeba326b84e8f98f38bd"
+    },
+    "ai-frame": {
+      "generated_file": "exec-a28fb5ef-7707-4bef-8e05-18e015163d3a.png",
+      "sha256": "cb5bb735df26140ee94a5145dd854552418df97be1ab1ddcafc8c5bee748f112"
+    }
+  }
+}

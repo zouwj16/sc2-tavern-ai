@@ -1,0 +1,111 @@
+// Skin only the existing native frame. Portrait, bars, geometry, tooltips,
+// click targets, status tint and native drawing order remain owned by the map.
+int[2][17][17] n4_headerParent;
+int[2][17][17] n4_headerIcon;
+string[2][17][17] n4_headerOriginalImage;
+string[2][17][17] n4_headerOriginalMask;
+bool[2][17][17] n4_headerVisible;
+void N4HeaderApply (int kind, int viewer, int shown);
+bool n4_testObservation = false;
+bool N4AutoLobbyAllowed () {
+    return n4_testObservation || (GameAttributeGameValue("1")=="0001" && PlayerGroupCount(gv_游玩玩家)>=2);
+}
+bool N4ShowBadge (int player) {
+    return player>=1 && player<=16 && N4AutoLobbyAllowed()
+        && (PlayerType(player)==c_playerTypeComputer || player==n4_departureOwner)
+        && n4_owned[player] && !n4_blocked[player] && n4_healthy;
+}
+bool N4IsFrameImage (string value) {
+    return value=="SC2NN/ai-frame.tga" || value=="SC2NN/ai-frame-ready.tga";
+}
+bool N4HeaderParentValid (int kind, int viewer, int player) {
+    int parent=n4_headerParent[kind][viewer][player];
+    return parent>0 && ((kind==0 && parent==gv_玩家信息对话框[viewer]) || (kind==1 && parent==gv_战斗阶段玩家信息对话框[viewer]));
+}
+bool N4HeaderIsApplied (int kind, int viewer, int player) {
+    int frame=n4_headerIcon[kind][viewer][player];
+    return frame>0 && N4HeaderParentValid(kind,viewer,player) && DialogControlGetWidth(frame,viewer)>0
+        && N4IsFrameImage(DialogControlGetPropertyAsString(frame,c_triggerControlPropertyImage,viewer));
+}
+bool N4HeaderVisible (int player) {
+    return player>=1 && player<=16 && N4HeaderIsApplied(0,1,player);
+}
+void N4HeaderClear (int viewer, int kind) {
+    int player=1;
+    if(viewer<1 || viewer>16) { return; }
+    // Native handle IDs may be reused after destruction.
+    while(player<=16) {
+        n4_headerParent[kind][viewer][player]=0;
+        n4_headerIcon[kind][viewer][player]=0;
+        n4_headerVisible[kind][viewer][player]=false;
+        n4_headerOriginalImage[kind][viewer][player]="";
+        n4_headerOriginalMask[kind][viewer][player]="";
+        player+=1;
+    }
+}
+void N4HeaderRecord (int parent, int viewer, int shown, int x, int y, int size, int kind, int frame) {
+    if(viewer<1 || viewer>16 || shown<1 || shown>16 || parent<=0 || frame<=0) { return; }
+    n4_headerParent[kind][viewer][shown]=parent;
+    n4_headerIcon[kind][viewer][shown]=frame;
+    n4_headerOriginalImage[kind][viewer][shown]=DialogControlGetPropertyAsString(frame,c_triggerControlPropertyImage,viewer);
+    n4_headerOriginalMask[kind][viewer][shown]=DialogControlGetPropertyAsString(frame,c_triggerControlPropertyAlphaMask,viewer);
+    n4_headerVisible[kind][viewer][shown]=false;
+    // Native combat frames can be destroyed again before the next timer tick.
+    // Apply in this non-yielding hook while the captured control still exists.
+    N4HeaderApply(kind,viewer,shown);
+}
+string N4FrameTexture (string original) {
+    if(original=="Frame_Blue.tga" || original=="frame_blue.tga") { return "SC2NN/ai-frame-ready.tga"; }
+    return "SC2NN/ai-frame.tga";
+}
+void N4HeaderRestore (int kind, int viewer, int player) {
+    int frame=n4_headerIcon[kind][viewer][player];
+    if(frame<=0 || !N4HeaderParentValid(kind,viewer,player)) { return; }
+    if(N4IsFrameImage(DialogControlGetPropertyAsString(frame,c_triggerControlPropertyImage,viewer))) {
+        DialogControlSetPropertyAsString(frame,c_triggerControlPropertyImage,PlayerGroupSingle(viewer),n4_headerOriginalImage[kind][viewer][player]);
+    }
+    n4_headerVisible[kind][viewer][player]=false;
+}
+void N4HeaderHide (int player) {
+    int kind=0;
+    int viewer;
+    while(kind<2) {
+        viewer=1;
+        while(viewer<=16) { if(n4_headerVisible[kind][viewer][player]) { N4HeaderRestore(kind,viewer,player); } viewer+=1; }
+        kind+=1;
+    }
+}
+void N4HeaderApply (int kind, int viewer, int shown) {
+    int frame=n4_headerIcon[kind][viewer][shown];
+    string current;
+    string wanted;
+    if(frame<=0 || !N4HeaderParentValid(kind,viewer,shown) || DialogControlGetWidth(frame,viewer)<=0) { return; }
+    if(N4ShowBadge(shown)) {
+        current=DialogControlGetPropertyAsString(frame,c_triggerControlPropertyImage,viewer);
+        // Capture native status updates between ticks for exact rollback.
+        if(!N4IsFrameImage(current)) {
+            n4_headerOriginalImage[kind][viewer][shown]=current;
+        }
+        wanted=N4FrameTexture(n4_headerOriginalImage[kind][viewer][shown]);
+        if(current!=wanted) { DialogControlSetPropertyAsString(frame,c_triggerControlPropertyImage,PlayerGroupSingle(viewer),wanted); }
+        n4_headerVisible[kind][viewer][shown]=true;
+    }
+    else if(n4_headerVisible[kind][viewer][shown]) { N4HeaderRestore(kind,viewer,shown); }
+}
+void N4HeaderRefresh () {
+    int kind=0;
+    int viewer;
+    int shown;
+    while(kind<2) {
+        viewer=1;
+        while(viewer<=16) {
+            shown=1;
+            while(shown<=16) {
+                N4HeaderApply(kind,viewer,shown);
+                shown+=1;
+            }
+            viewer+=1;
+        }
+        kind+=1;
+    }
+}
