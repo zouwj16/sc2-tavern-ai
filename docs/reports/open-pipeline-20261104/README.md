@@ -32,6 +32,12 @@ and dashboard. See [the maintained deployment contract](../../LOCAL_DEPLOYMENT.m
 commit `6808980`; continuation and nine-teacher distillation used `1ce8346`.
 The final configuration-selection/Windows launcher adjustment is `dc8adf1`,
 with three local configuration tests passed and the dashboard redeployed.
+Commit `12e2294` additionally removed the stale mandatory `student_sha256`
+assumption from the new-RL entry. Thirteen RL-import tests passed. A real
+`start.py distill --rl-models T=... P=... Z=... N=... --prepare-only` then sealed
+all nine teachers, pinned the default student's checksum, cleared the old fixed
+router and requested 4,032 evaluation games. This preparation check did not run
+a new calibration search; the existing calibration algorithm was unchanged.
 
 - Server regression checks: **96 passed, 1 skipped, 12 subtests passed**. The
   skipped test requires the separately installed raw rule bundle. The server's

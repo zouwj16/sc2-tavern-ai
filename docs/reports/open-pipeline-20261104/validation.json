@@ -1,5 +1,13 @@
 {
   "code_commit": "dc8adf1",
+  "rl_import_fix_commit": "12e2294",
+  "actual_rl_models_preparation": {
+    "teachers": 9,
+    "specialists": 5,
+    "fresh_router": true,
+    "student_hash_pinned": true,
+    "evaluation_episodes": 4032
+  },
   "server_tests": {
     "passed": 96,
     "skipped": 1,

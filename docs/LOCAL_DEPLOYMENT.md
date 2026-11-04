@@ -31,6 +31,10 @@ explicitly selects the four-teacher experiment. New supplied RL teachers trigger
 the existing full-roster 3/3/3/1 calibration; neither specialist heroes nor their
 evaluation cases are excluded.
 
+Model checksums can be registered explicitly or pinned once while importing the
+selected file. The public recipe does not require a pre-existing student hash.
+Every frozen model record contains the resulting source and snapshot hashes.
+
 Old specialist files must first be converted once into the current protocol;
 production imports remain simple. Keep originals and a private migration receipt
 with the source hash and architecture. The deployment registry points to the
