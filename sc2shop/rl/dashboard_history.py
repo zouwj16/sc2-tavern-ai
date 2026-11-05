@@ -402,7 +402,7 @@ class HistoryStore:
         # were backfilled by scripts/training/backfill_run_records.py.
         try:record=runs.load(path)
         except ValueError:record=None
-        label=runs.title(record) if record else launch.get('display_name') or name
+        label=runs.title(record, hero=config.get('hero')) if record else launch.get('display_name') or name
         kind=(record or {}).get('kind') or ('distill' if status.get('training_kind')=='supervised-distillation' else 'ppo')
         signature=dict(schema=manifest.get('map_hash'),config={k:config.get(k) for k in PROTOCOL},
                        reward_protocol=launch.get('reward_protocol'))

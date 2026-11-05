@@ -38,13 +38,14 @@ def parse(name):
     return parts
 
 
-def title(record):
+def title(record, hero=None):
     """Dashboard title generated from the record, never typed by hand."""
     display = record.get('display') or {}
     if record.get('legacy'):
         return display['title']
     parts = parse(record['name'])
-    target = display.get('target') or TARGETS.get(parts['target']) or parts['target'][len('hero-'):]
+    hero_name = hero if parts['target'].startswith('hero-') else None
+    target = hero_name or display.get('target') or TARGETS.get(parts['target']) or parts['target'][len('hero-'):]
     words = [target, display.get('purpose') or PURPOSES[parts['purpose']]]
     if display.get('detail'):
         words.append(display['detail'])

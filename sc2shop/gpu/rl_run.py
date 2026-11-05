@@ -79,7 +79,10 @@ def run(runtime,config):
     root=Path(config['root']);folder=root/config['storage_root']/config['run_name']
     detail=rl_label(config.get('architecture',{}),config['environment'],config['epochs'])
     run_budget=({'env_steps':budget.total*config['batch']*config['rollout']} if budget else {'hours':config['hours']})
-    runs.register(folder,'ppo',budget=run_budget,display={'purpose':'强化学习','detail':detail})
+    display={'purpose':'强化学习','detail':detail}
+    if folder.name.startswith('hero-') and config['environment'].get('hero'):
+        display['target']=config['environment']['hero']
+    runs.register(folder,'ppo',budget=run_budget,display=display)
     (folder/'logs').mkdir(exist_ok=True)
     resumed=config.get('resume_checkpoint')
     stage=bool(config.get('stage_continuation')) and not resumed
