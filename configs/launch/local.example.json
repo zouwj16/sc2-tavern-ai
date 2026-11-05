@@ -15,7 +15,8 @@
       {"name": "evolution", "hero": "进化腔", "checkpoint": ".local/models/specialists/evolution.pt"},
       {"name": "mengsk", "hero": "蒙斯克", "checkpoint": ".local/models/specialists/mengsk.pt"},
       {"name": "tychus", "hero": "泰凯斯", "checkpoint": ".local/models/specialists/tychus.pt"},
-      {"name": "archon", "hero": "执政官", "checkpoint": ".local/models/specialists/archon.pt"}
+      {"name": "mothership-core", "hero": "母舰核心", "checkpoint": ".local/models/specialists/mothership-core.pt"},
+      {"name": "reaper", "hero": "收割者", "checkpoint": ".local/models/specialists/reaper.pt"}
     ]
   }
 }

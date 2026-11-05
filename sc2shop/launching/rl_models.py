@@ -5,7 +5,8 @@ from pathlib import Path
 
 BASE = ('T', 'P', 'Z', 'N')
 SPECIALISTS = {'swann': '斯旺', 'evolution': '进化腔', 'mengsk': '蒙斯克',
-               'tychus': '泰凯斯', 'archon': '执政官'}
+               'tychus': '泰凯斯', 'mothership-core': '母舰核心',
+               'reaper': '收割者'}
 
 
 def parse_models(values):
@@ -14,7 +15,7 @@ def parse_models(values):
         role, separator, source = value.partition('=')
         role = role.upper() if role.upper() in BASE else role.lower()
         if not separator or not source or role not in (*BASE, *SPECIALISTS):
-            raise ValueError('Use ROLE=run-or-checkpoint; roles: T P Z N swann evolution mengsk tychus archon')
+            raise ValueError('Use ROLE=run-or-checkpoint; roles: '+ ' '.join((*BASE, *SPECIALISTS)))
         if role in result: raise ValueError('Duplicate RL model role: '+role)
         result[role] = source
     missing = set(BASE)-result.keys()

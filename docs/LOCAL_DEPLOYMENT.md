@@ -25,7 +25,8 @@ python scripts/ops.py dashboard tunnel
 ```
 
 With `required_specialists: true`, distillation automatically merges the locally
-registered Swann, Evolution Chamber, Mengsk, Tychus and Archon teachers. An
+registered Swann, Evolution Chamber, Mengsk, Tychus, Mothership Core and Reaper
+teachers. An
 incomplete registry is an error, not a silent four-teacher run. `--base-only`
 explicitly selects the four-teacher experiment. New supplied RL teachers trigger
 the existing full-roster 3/3/3/1 calibration; neither specialist heroes nor their

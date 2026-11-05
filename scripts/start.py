@@ -62,7 +62,7 @@ def parser():
         else:
             c.add_argument('--distill-config', default='configs/training/distill.json', help='repository-relative distillation config')
             c.add_argument('--rl-models', nargs='+', metavar='ROLE=MODEL',
-                                help='one-command merge: T=... P=... Z=... N=...; run names use best.pt; optional swann/evolution/mengsk/tychus/archon overrides')
+                                help='one-command merge: T=... P=... Z=... N=...; run names use best.pt; optional swann/evolution/mengsk/tychus/mothership-core/reaper overrides')
             c.add_argument('--student', help='student run/directory/checkpoint for --rl-models (default: approved pretrained student)')
     return p
 

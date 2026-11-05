@@ -52,13 +52,13 @@ def test_supplied_runs_take_best_freeze_weights_and_prepare_sealed_job(tmp_path)
     runtime,template,request=fixture(tmp_path)
     # A registered specialist may be replaced and another added in the same command; no global recipe edit.
     request['rl_models']['swann']=model(tmp_path/'models/new-swann.pt',42)
-    request['rl_models']['archon']=model(tmp_path/'models/new-archon.pt',43)
+    request['rl_models']['reaper']=model(tmp_path/'models/new-reaper.pt',43)
     before=copy.deepcopy(template)
     path=gpu.prepare_distill(runtime,request,dict(gpus=[{'uuid':'gpu-test'}],learner_cpus=[0,1]))
     config=gpu.read(path);origins=gpu.read(runtime/'RL_MODELS.json')['models']
     assert gpu.check_seal(runtime)=='cuda-jax-distillation'
-    assert [t['name'] for t in config['teachers']]==[*BASE,'swann','archon']
-    assert [t['hero'] for t in config['teachers'][4:]]==[SPECIALISTS['swann'],SPECIALISTS['archon']]
+    assert [t['name'] for t in config['teachers']]==[*BASE,'swann','reaper']
+    assert [t['hero'] for t in config['teachers'][4:]]==[SPECIALISTS['swann'],SPECIALISTS['reaper']]
     assert origins['T']['update']==10 and origins['swann']['update']==42
     for record in origins.values():
         state=torch.load(record['checkpoint'],weights_only=False)
@@ -160,7 +160,7 @@ def test_input_errors_are_clear_and_no_last_fallback(tmp_path):
 def test_cli_request_and_remote_forwarding_keep_model_list_separate():
     import start
     args=['distill','--rl-models','T=run-t','P=/path with spaces/P.pt','Z=z','N=n',
-          'archon=hero-archon','--student','student-run','--hours','2']
+          'reaper=hero-reaper','--student','student-run','--hours','2']
     options=vars(start.parser().parse_args(args))
     defaults=json.loads((ROOT/'configs/launch/defaults.json').read_text('utf8'))
     defaults['remote']=dict(host='user@gpu-host',port=22,root='/srv/sc2',python='python3')
