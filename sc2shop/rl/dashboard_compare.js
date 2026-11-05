@@ -381,8 +381,9 @@ function seriesFor(spec){
   let points;
   if(spec.curve){
    const window=completeEvals(t).filter(e=>e[spec.curve]).slice(settings.evaluationView==='recent'?-1:-10).reverse();
-   points=Array.from({length:15},(_,i)=>{
-    const samples=window.map(e=>{const v=e[spec.curve]?.[i+1];return{x:i+1,y:v?.mean,lo:v?.ci_low,hi:v?.ci_high,steps:e.steps,update:e.update,n:v?.n,legacy:legacyPower(e)}});
+   const rounds=[...new Set(window.flatMap(e=>Object.keys(e[spec.curve]).map(Number)))].filter(r=>Number.isInteger(r)&&r>0).sort((a,b)=>a-b);
+   points=rounds.map(r=>{
+    const samples=window.map(e=>{const v=e[spec.curve]?.[r];return{x:r,y:v?.mean,lo:v?.ci_low,hi:v?.ci_high,steps:e.steps,update:e.update,n:v?.n,legacy:legacyPower(e)}});
     return settings.evaluationView==='recent'?samples[0]:windowMean(samples);
    }).filter(p=>p&&isNum(p.y));
   }else{
@@ -431,7 +432,7 @@ function renderCharts(){
  $('charts').className='chart-grid'+(settings.tab==='performance'&&settings.caliber==='both'?' pairs':'');
  if(sig!==state.chartSig){state.chartSig=sig;buildChartCards(specs)}
  const xd=sharedXDomain(),ci=settings.ci&&settings.tab==='performance';
- for(const chart of state.charts){chart.series=seriesFor(chart.spec);chart.xd=chart.spec.curve?[1,15]:xd;chart.ci=ci&&!chart.spec.curve;chart.yd=yExtent(chart.series,chart.xd,chart.ci)}
+ for(const chart of state.charts){chart.series=seriesFor(chart.spec);chart.xd=chart.spec.curve?[1,Math.max(1,...chart.series.map(s=>s.points.at(-1)?.x||1))]:xd;chart.ci=ci&&!chart.spec.curve;chart.yd=yExtent(chart.series,chart.xd,chart.ci)}
  for(const chart of state.charts){
   if(!chart.spec.pair)continue;
   for(const other of state.charts)if(other!==chart&&other.spec.pair===chart.spec.pair){chart.yd=[Math.min(chart.yd[0],other.yd[0]),Math.max(chart.yd[1],other.yd[1])]}
@@ -470,7 +471,7 @@ function draw(chart){
  const X=x=>L+(x-xmin)/(xmax-xmin)*pw,Y=y=>T+(ymax-y)/(ymax-ymin)*ph,inv=px=>xmin+(px-L)/pw*(xmax-xmin);
  let html='';
  yt.ticks.forEach((v,i)=>{const y=Y(v).toFixed(1);html+=`<line class="${i===0?'baseline':'grid'}" x1="${L}" x2="${W-Rm}" y1="${y}" y2="${y}"/><text x="${L-8}" y="${(+y+4).toFixed(1)}" text-anchor="end">${ylabels[i]}</text>`});
- if(spec.curve){const every=pw<330?3:pw<520?2:1;for(let r=1;r<=15;r++)if((r-1)%every===0||r===15&&every===1)html+=`<text x="${X(r).toFixed(1)}" y="${H-6}" text-anchor="middle">${r}</text>`}
+ if(spec.curve){const every=pw<330?3:pw<520?2:1;for(let r=1;r<=xmax;r++)if(r===xmax||(r-1)%every===0&&(every===1||xmax-r>=every/2))html+=`<text x="${X(r).toFixed(1)}" y="${H-6}" text-anchor="middle">${r}</text>`}
  else{const xt=niceTicks(xmin,xmax,Math.max(2,Math.floor(pw/95)));for(const v of xt.ticks)if(v>=xmin-1e-9&&v<=xmax+1e-9)html+=`<text x="${X(v).toFixed(1)}" y="${H-6}" text-anchor="middle">${axisLabel(v,xt.step,settings.axis)}</text>`}
  chart.stageMarkers=[];
  const weight=spec.field?Number(settings.smoothing):0,pts=g=>g.map(p=>X(p.x).toFixed(1)+','+Y(p.y).toFixed(1)).join(' ');

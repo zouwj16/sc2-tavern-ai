@@ -284,7 +284,7 @@ class CachedRecord:
         if not metric:
             for key in ('base_rounds', 'rounds', 'round_power_statistics'):
                 if key in row:
-                    self.summary[key] = {r:value for r,value in row[key].items() if str(r) in ('10','15')}
+                    self.summary[key] = {r:value for r,value in row[key].items() if str(r) in ('10','15','16')}
                     details[key] = row[key]
         self.details = zlib.compress(json.dumps(details, ensure_ascii=False, separators=(',',':')).encode(), 1) if details else b''
         for previous in reuse:

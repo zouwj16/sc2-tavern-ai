@@ -49,7 +49,7 @@ def evaluation_rows(rows):
             full = (latest.get(row.get('suite')) is row or id(row) in window_ids) and key != 'rounds'
             projected[key] = {str(r):{k:v for k,v in stat.items() if k in STATS}
                               for r,stat in row[key].items()
-                              if full or str(r) in ('10','15')}
+                              if full or str(r) in ('10','15','16')}
         result.append(projected)
     return result
 

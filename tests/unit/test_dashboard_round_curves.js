@@ -19,3 +19,10 @@ settings.suite='quick';assert.equal(series()[0].points[0].y,300);
 settings.suite='full';state.trajectories[0].evaluations.push({suite:'full',status:'complete',update:5});
 assert.equal(series()[0].points[0].y,300,'An evaluation without this measurement does not erase the last measured curve');
 console.log('Round curves preserve latest measured evaluation, 15 rounds, independent round axis, and missing-data gaps.');
+
+state.trajectories[0].evaluations.push({suite:'full',status:'complete',update:6,base_rounds:{...rounds(100),16:{mean:999,n:64}}});
+for(const view of ['recent','rolling']){
+ settings.evaluationView=view;
+ const last=series()[0].points.at(-1);
+ assert.equal(last.x,16);assert.equal(last.y,999);
+}
