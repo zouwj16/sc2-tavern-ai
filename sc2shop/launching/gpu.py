@@ -82,9 +82,12 @@ def prepare_train(runtime, request, plan):
     profile = read(runtime/request['profile'])
     if profile['gpu'].get('evaluation_gpu') is not None:
         raise ValueError('External evaluation GPUs are retired; use resident evaluation on the learner GPU')
+    from sc2shop.rl.reference_policy import validate_source, validate as validate_reference
+    validate_reference(profile['config'])
     weights = Path(request['initialization'])
     if not weights.is_absolute(): weights = Path(request['root'])/weights
     checkpoint = torch.load(weights, map_location='cpu', weights_only=False)
+    validate_source(profile['config'], checkpoint)
     kind = checkpoint.get('architecture', {}).get('kind', '')
     if kind != 'gpu-compact-mlp' and not kind.startswith('gpu-entity'):
         raise ValueError('CUDA PPO requires a GPU student checkpoint, got '+(kind or 'a legacy Torch checkpoint'))

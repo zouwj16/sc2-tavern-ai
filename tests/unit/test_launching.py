@@ -102,6 +102,23 @@ class CheckpointEvaluationProfileTest(unittest.TestCase):
 
 
 class ResumeTest(unittest.TestCase):
+    def test_resume_refuses_teacher_anchor_before_changing_saved_state(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root, run, plan = self.make_run(temp)
+            old = resume.current_runtime(run)
+            config = gpu.read(old/resume.LAUNCH_CONFIG)
+            config['environment'] = dict(reference_kl_coef=.3)
+            gpu.write(old/resume.LAUNCH_CONFIG, config); gpu.seal(old, 'cuda-jax-ppo')
+            before = gpu.sha(run/'latest.pt')
+            with self.assertRaisesRegex(ValueError, 'only for explicit'):
+                resume.prepare(root, run, plan)
+            self.assertEqual(gpu.sha(run/'latest.pt'), before)
+            self.assertEqual(list(run.glob('resume-*')), [])
+            gpu.write(run/'training_control.json', dict(version=1, revision=1, parameters={'reference_kl_coef':0.}))
+            report = resume.prepare(root, run, plan)
+            self.assertEqual(gpu.sha(Path(report['checkpoint'])), before)
+            self.assertEqual(gpu.read(run/'training_control.json')['parameters']['reference_kl_coef'], 0.)
+
     def test_fault_capture_requires_support_before_making_a_backup(self):
         with tempfile.TemporaryDirectory() as temp:
             root,run,plan=self.make_run(temp)

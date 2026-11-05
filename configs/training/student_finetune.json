@@ -132,6 +132,7 @@
     "prepack_training_batches": true,
     "protoss_t6_entry_bonus": 0.0,
     "reference_kl_coef": 0.3,
+    "reference_kl_purpose": "distilled-mixed-policy-finetune",
     "reference_kl_decay_seconds": 0,
     "rollout": 128,
     "round_score_weights": [

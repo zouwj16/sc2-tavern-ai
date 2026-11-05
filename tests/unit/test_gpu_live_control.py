@@ -58,3 +58,17 @@ def test_scalar_override_replaces_only_its_schedule():
     assert control.profile['lr_final']==1e-5
     for seconds in (0,1000,14400):
         assert abs(entropy_coefficient(control.profile,seconds,14400)-.02)<1e-12
+
+
+def test_direct_control_plan_cannot_bypass_mixed_policy_requirement():
+    import pytest
+    from unittest.mock import MagicMock
+    control=LiveControl.__new__(LiveControl)
+    control.profile=dict(profile(),reference_kl_coef=0.)
+    control.supported=('reference_kl_coef',)
+    control.control=SimpleNamespace(plan={'parameters':{'reference_kl_coef':.3}})
+    control.trainer=SimpleNamespace(learner=MagicMock(reference_enabled=True))
+    with pytest.raises(ValueError,match='only for explicit'):
+        control.apply_parameters()
+    assert control.profile['reference_kl_coef']==0.
+    control.trainer.learner.set_hyper.assert_not_called()

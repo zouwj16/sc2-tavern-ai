@@ -45,9 +45,11 @@ class LiveControl:
         self.sync(force=True)
 
     def apply_parameters(self):
-        import jax.numpy as jnp
         values=self.control.plan['parameters']
         if set(values)-set(self.supported):raise ValueError('Unsupported CUDA controls: '+str(set(values)-set(self.supported)))
+        from sc2shop.rl.reference_policy import validate
+        validate(dict(self.profile, **values))
+        import jax.numpy as jnp
         self.profile.update({k:v for k,v in values.items() if k!='deadline'})
         # An explicit scalar override replaces its schedule, including on resume.
         for key in ('lr','entropy'):

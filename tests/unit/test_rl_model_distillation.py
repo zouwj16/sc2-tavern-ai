@@ -121,12 +121,13 @@ def test_base_only_does_not_read_specialist_checkpoints(tmp_path):
     assert set(gpu.read(runtime/'RL_MODELS.json')['models'])=={*BASE,'student'}
 
 
-def test_balanced_ppo_preparation_maps_saved_coefficients_and_enables_anchor(tmp_path):
+@pytest.mark.parametrize('profile_name,anchored', [('ppo', False), ('student_finetune', True)])
+def test_balanced_ppo_preparation_only_anchors_explicit_mixed_finetuning(tmp_path, profile_name, anchored):
     runtime,template,request=fixture(tmp_path)
     checkpoint=torch.load(template['student'],weights_only=False)
     checkpoint.update(steps=100,router_scales=torch.tensor([1.,.9,.8,.7]))
     torch.save(checkpoint,template['student'])
-    profile=json.loads((ROOT/'configs/training/ppo.json').read_text('utf8'))
+    profile=json.loads((ROOT/f'configs/training/{profile_name}.json').read_text('utf8'))
     gpu.write(runtime/'profile.json',profile)
     request.update(initialization=template['student'],profile='profile.json',balanced_reward=True)
     from contextlib import ExitStack
@@ -136,7 +137,7 @@ def test_balanced_ppo_preparation_maps_saved_coefficients_and_enables_anchor(tmp
         config=gpu.read(gpu.prepare_train(runtime,request,dict(gpus=[{'uuid':'gpu-test'}],learner_cpus=[0,1])))
     assert config['value_warmup'] is True
     assert config['environment']['reference_kl_decay_seconds']==0
-    assert config['environment']['reference_kl_coef']>0
+    assert bool(config['environment']['reference_kl_coef']) is anchored
     assert config['environment']['live_rules_effective']['card_race_multipliers']==dict(zip(
         ('terran','protoss','zerg','neutral'),checkpoint['router_scales'].tolist()))
 

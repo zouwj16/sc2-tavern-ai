@@ -25,6 +25,9 @@ def parameter_patch(value):
 
 def check_supported(run, patch):
     """The learner receipt lists the keys its runtime applies; older receipts predate the list."""
+    if patch.get('reference_kl_coef', 0):
+        from sc2shop.rl.reference_policy import run_profile, validate
+        validate(dict(run_profile(run), reference_kl_coef=patch['reference_kl_coef']))
     receipt = Path(run)/'training_control_status.json'
     supported = (read(receipt).get('supported') if receipt.exists() else None) or [*LEGACY_KEYS, 'deadline']
     if set(patch) - set(supported):

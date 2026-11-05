@@ -49,6 +49,17 @@ python scripts/start.py train --profile configs/training/student_finetune.json \
   --initialization runs/new-distill/best.pt --balanced-reward
 ```
 
+Reference-policy KL is disabled for all general/race teachers, specialists and
+smoke tests, including their continuations. Only explicitly requested RL fine
+tuning of a distilled mixed policy may use it. The dedicated
+`student_finetune.json` profile declares
+`reference_kl_purpose=distilled-mixed-policy-finetune` and retains coefficient 0.3;
+launch also checks that the source contains four `router_scales`. Existing weights,
+run names and `--balanced-reward` alone do not enable this constraint.
+Launch, resume and hot-control publishers reject nonzero constraints without the
+explicit mixed-policy purpose. An older teacher runtime can keep its immutable
+baseline while a revisioned `reference_kl_coef=0` override disables it on resume.
+
 Every maintained profile uses the full roster budget of 4,032 games. A full-roster run evaluates 64 games per hero. A single-hero run evaluates its one hero 4,032 times. Initial, periodic and closing evaluations share
 the budget; the interval stays 300 seconds. `resume --current-code` applies this
 budget to the new copied runtime without rewriting older evaluation points.

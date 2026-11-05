@@ -130,6 +130,9 @@ def prepare(root, run, plan, hours=None, current_code=False, source=None, migrat
     if remaining is not None and not current_code and not (old/'sc2shop/gpu/training_budget.py').exists():
         raise ValueError('Remaining-time recovery requires --current-code once for this older runtime')
     distillation=kind=='cuda-jax-distillation'
+    if not distillation:
+        from sc2shop.rl.reference_policy import validate_resume
+        validate_resume(run, read(old/LAUNCH_CONFIG).get('environment', {}))
     if fault_capture is not None:
         if distillation or fault_capture not in ('metadata','boundary','sync'):
             raise ValueError('--fault-capture requires PPO and a valid evidence mode')
