@@ -9,3 +9,10 @@
 - Runtime model import accepts the current heroes63 observation protocol. Migrate old weights once outside the training hot path, keeping originals and provenance; do not reintroduce the removed historical migration branches into every launch.
 - Resume preserves model, Adam, RNG, unfinished worlds and annealing progress; failure recovery recalculates the deadline from remaining training duration, with at most three automatic attempts.
 - Never stop or change unrelated active training. Only stage this task's files. Do not publish a remote release or push to public/archived repositories without explicit authorization.
+
+## Terminal screenshots and HTML replay
+
+- Before delivering terminal boards or HTML replays, read [the existing gallery entry](../sc2-dev/docs/TERMINAL_GALLERY.md) and [evaluation display rules](../sc2-dev/docs/rules/EVALUATION.md). From this checkout use `python ../sc2-dev/scripts/reports/terminal_gallery.py --plan <absolute-plan-path>`; do not create another exporter, Pillow renderer, card panel or replacement UI.
+- Reuse the established `build_html_replay.py` and `sc2-dev/sc2shop/web/` UI, including unit, upgrade and resource textures, hero status and ordered fusion names. Restore missing assets/dependencies instead of downgrading the display.
+- Keep training and evaluation on this maintained pipeline. The gallery must use the actual checkpoint, matching runtime, rules and current 16-round horizon. Adapt the established entry when necessary; do not reintroduce historical training defaults or truncate the game to 15 rounds.
+- Reuse captured episodes or the original cases' full batch and selected indices. GPU inference is not batch invariant: rerunning another batch must not be presented as the same sixteen results. Display-only work must not alter training, checkpoints or test conclusions.
