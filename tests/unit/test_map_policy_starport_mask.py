@@ -41,4 +41,5 @@ void NativeChoose (int player, int choice, int entry) { if(success) { mode[playe
     assert not vm.call('N4ChoiceAllowed',1,1)
     assert all(options[i]['enabled'] for i in range(1,5))
     g['round']=9;assert vm.call('N4HeroAvailable',1)
-    g['round']=15;assert not vm.call('N4HeroAvailable',1)
+    g['round']=15;assert vm.call('N4HeroAvailable',1)
+    g['round']=16;assert not vm.call('N4HeroAvailable',1)
