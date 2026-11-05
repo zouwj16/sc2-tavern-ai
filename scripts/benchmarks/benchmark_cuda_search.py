@@ -213,8 +213,8 @@ def run(a,plan):
                      budget=budget,parallel=a.parallel,exploration=a.exploration,depth=a.depth,chance=a.chance,topk=a.topk,final=a.final,
                      latency_s=latencies,individual_latency_s=individual,profile_seconds=profile_time,game_seconds=seconds,chunk_seconds=chunk_seconds,complete=len(episodes),
                      chunks=a.chunks,seed=a.seed,net_objective=[e['net_objective'] for e in episodes],
-                     objective=[e['objective'] for e in episodes],final_power=[e['rounds'][15] for e in episodes],
-                     rounds=[[e['rounds'][r] for r in range(1,16)] for e in episodes])
+                     objective=[e['objective'] for e in episodes],final_power=[e['rounds'][16] for e in episodes],
+                     rounds=[[e['rounds'][r] for r in range(1,17)] for e in episodes])
             report['results'].append(row)
             (a.output/'summary.json').write_text(json.dumps(report,indent=2))
             print('FULL RESULT',budget,float(np.mean(row['net_objective'])),seconds,flush=True)

@@ -1,4 +1,4 @@
-"""Check all fifteen CUDA floors, public-power scoring, and hot disable."""
+"""Check all sixteen CUDA floors, public-power scoring, and hot disable."""
 import copy
 import numpy as np
 import unittest
