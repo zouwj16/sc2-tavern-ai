@@ -216,7 +216,7 @@ class FullEvaluator:
                 measurements[index].record_round()
                 # Preserve the actual device score, not a re-rounded CPU score.
                 round_number = int(ended[index])
-                offset = self.inspector.layout['World']['round_scores'] + round_number*4
+                offset = self.inspector.layout['World']['round_scores'] + (round_number % TRAINING_ROUNDS)*4
                 actual = float(np.frombuffer(row, np.float32, 1, offset)[0])
                 if audit:
                     expected = measurements[index].final[round_number]

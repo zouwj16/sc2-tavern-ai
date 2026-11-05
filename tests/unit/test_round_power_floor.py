@@ -96,7 +96,7 @@ def test_coefficient_and_threshold_hot_change_waits_for_next_game():
     env=make(PARAMETERS)
     new=document(env,dict(PARAMETERS,round7_power_floor=6000,power_floor_penalty_coefficient=2.),3)
     env.stage_live_rules(new)
-    assert env.round_power_floor_thresholds==(0,)*6+(5000,14000,22000)+(0,)*6
+    assert env.round_power_floor_thresholds==(0,)*6+(5000,14000,22000)+(0,)*7
     env.reset(125)
     env.state.round=7
     with patch.object(env,'power',return_value=1000):env._record_round_score()

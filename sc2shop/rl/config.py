@@ -108,5 +108,5 @@ def code_hash():
 def implementation_files(root=None):
     root = Path(root) if root is not None else Path(__file__).resolve().parents[1]
     return (sorted(root.glob('*.py')) + sorted((root/'rl').rglob('*.py'))
-            + [root/'rounds.py'] + sorted((root/'native').rglob('*.py')) + sorted((root/'native/data').glob('*.json'))
+            + sorted((root/'native').rglob('*.py')) + sorted((root/'native/data').glob('*.json'))
             + sorted((root/'native').glob('*.so')) + sorted((root/'native').glob('*.pyd')))

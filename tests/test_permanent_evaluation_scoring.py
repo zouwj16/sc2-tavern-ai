@@ -70,9 +70,10 @@ class PermanentEvaluationScoringTest(unittest.TestCase):
         live, _ = effective(normalize(plan, load_rules()), 0, load_rules())
         config = dict(live_rules_effective=live, round_score_weights=[.1] * 15,
                       scale=10000, turn_action_limit=100, freeze_end_turn=True)
-        self.assertEqual(device_options(config)['round_score_weights'], [.2] * 15)
+        expected = [.2] * 13 + [.4 / 3] * 3
+        self.assertEqual(device_options(config)['round_score_weights'], expected)
         profile = formal_pool(config)
-        self.assertEqual(profile['round_score_weights'], [.2] * 15)
+        self.assertEqual(profile['round_score_weights'], expected)
         self.assertEqual(config['round_score_weights'], [.1] * 15)
 
     def test_hot_plan_is_read_at_each_event_and_leaves_training_untouched(self):

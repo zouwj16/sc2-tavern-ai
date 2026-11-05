@@ -48,7 +48,7 @@ def test_zero_removes_constraint_and_hot_plan_is_staged():
     assert env.round_power_floor_records=={}
 
 
-@pytest.mark.parametrize('key', ['round0_power_floor','round16_power_floor','round01_power_floor'])
+@pytest.mark.parametrize('key', ['round0_power_floor','round17_power_floor','round01_power_floor'])
 def test_unsupported_round_rejected(key):
     env=make()
     with pytest.raises(ValueError,match='Unknown reward parameter'):

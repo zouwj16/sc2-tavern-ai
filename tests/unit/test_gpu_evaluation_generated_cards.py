@@ -8,7 +8,7 @@ from sc2shop.rl.native_environment import NativeTrainingEnv
 def test_science_sample_with_zero_display_id_decodes_exact_power():
     native=NativeTrainingEnv(hero='科学球');native.reset(1)
     evaluator=SimpleNamespace(native=native)
-    rows=np.zeros((1,15,56),np.float32);rows[:,:,2]=6
+    rows=np.zeros((1,16,56),np.float32);rows[:,:,2]=6
     final=rows[0,-1];final[0]=300
     for slot,value in enumerate((100,200)):
         final[8+slot]=value;final[16+slot]=-10;final[24+slot]=0

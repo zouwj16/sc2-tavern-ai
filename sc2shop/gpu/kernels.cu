@@ -44,7 +44,7 @@ __global__ void reset_base_kernel(World* worlds,StaticTables t,const uint64_t* s
  if(lane<15)w.shop[lane]=w.shop_ids[lane]=0;
  if(lane<8){w.board[lane].present=w.board[lane].template_id=0;w.retired[lane].present=w.retired[lane].template_id=0;}
  if(lane<4)w.operations[lane]=w.previous_operations[lane]=0;
- if(lane<=TRAINING_ROUNDS)w.round_scores[lane]=0;
+ if(lane<TRAINING_ROUNDS)w.round_scores[lane]=0;
  for(int id=lane;id<TEMPLATE_COUNT;id+=32){w.remaining[id]=(packs[i]&(1<<field(t,id,PACK)))?max(0,t.pool_copies[id]):0;w.narud_destroyed[id]=w.hero_purchased[id]=0;}
  for(int j=lane;j<101;j+=32)w.upgrade_counts[j]=0;
  for(int j=0;j<31;j++)for(int row=lane;row<CHOICE_ROWS;row+=32)w.choice_memory_affected[j][row]=w.choice_memory_boolean[j][row]=0;
@@ -125,7 +125,7 @@ __global__ void transition_kernel(World* worlds,StaticTables t,TrainingRules rul
  else {w.turn_steps+=!was_pending;if(rules.turn_limit&&w.turn_steps>=rules.turn_limit&&!pending(w)){e.apply(0);w.turn_steps=0;w.forced_turns++;}}
  float reward=0;if(w.round!=old_round||w.done){reward=rules.weights[old_round-1]*e.completed_reward;reward-=rules.floor_coefficient*fmaxf(0,rules.floor[old_round-1]-w.last_public_score)*rules.weights[old_round-1];}
  if(ended&&(w.round!=old_round||w.done))ended[i]=old_round;
- float parts[8];float power=w.done?w.round_scores[TRAINING_ROUNDS]:e.score(parts);w.potential=(!w.done&&rules.shaping)?remaining_weight(w,rules)*e.reward_score(parts)/rules.scale:0;
+ float parts[8];float power=w.done?w.round_scores[round_score_slot(TRAINING_ROUNDS)]:e.score(parts);w.potential=(!w.done&&rules.shaping)?remaining_weight(w,rules)*e.reward_score(parts)/rules.scale:0;
  rewards[i]=reward/rules.scale+w.potential-before;dones[i]=w.done;
  float* m=metrics+i*8;m[0]=w.round;m[1]=power;m[2]=w.steps;m[3]=w.forced_turns;m[4]=w.hero;m[5]=w.episode;m[6]=w.choice_count;m[7]=w.done;
  if(w.done&&autoreset){uint64_t seed=w.seed,episode=w.episode+1;int packs=w.pack_mask,version=w.rule_version;int hero=next_hero(w,rules);initialize_episode(w,t,seed,episode,hero,packs,version);w.potential=rules.shaping?remaining_weight(w,rules)*e.reward_score()/rules.scale:0;}

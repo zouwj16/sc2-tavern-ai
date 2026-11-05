@@ -19,9 +19,9 @@ def sample():
     for hero, value, share, card in [('米拉',10,[1,0,0,0],'mira'),('巨像',1000,[0,1,0,0],'other')]:
         for i in range(8):
             rows.append(dict(hero=hero,seed=len(rows)+1,packs=[1],objective=value+i,
-                rounds={str(r):value+r+i for r in range(1,16)},
-                base_rounds={str(r):value+r+i-1 for r in range(1,16)},
-                round_tavern_levels={str(r):3 for r in range(1,16)},late_objective=value+i,
+                rounds={str(r):value+r+i for r in range(1,17)},
+                base_rounds={str(r):value+r+i-1 for r in range(1,17)},
+                round_tavern_levels={str(r):3 for r in range(1,17)},late_objective=value+i,
                 base_late_objective=value+i-1,base_early_objective=value+i-1,round10_tavern_level=3,
                 final_card_power=dict(powers={card:value}),card_race_shares=share,unit_race_shares=share,
                 power_metrics_protocol='raw-and-final-neutral-v1',entry_bonus=0,tavern_bonus=0,

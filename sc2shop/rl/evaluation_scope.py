@@ -100,4 +100,7 @@ def project(row, scope, cache=None):
         scope_source=dict(suite_id=row.get('suite_id'), evaluation_case_id=row.get('evaluation_case_id'),
                           episodes=len(episodes), selected_episodes=len(selected)))
     from .evaluation_metrics import evaluation_result
-    return evaluation_result(selected, strict=(row.get('publication') or {}).get('complete', False), **metadata)
+    # Preserve completed historical 15-round publications when selecting a hero.
+    from sc2shop.rounds import TRAINING_ROUNDS
+    horizon = 15 if {int(r) for r in episodes[0]['rounds']} == set(range(1, 16)) else TRAINING_ROUNDS
+    return evaluation_result(selected, expected_rounds=horizon, strict=(row.get('publication') or {}).get('complete', False), **metadata)

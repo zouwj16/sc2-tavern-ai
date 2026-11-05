@@ -36,7 +36,7 @@ __device__ void initialize_episode(World& w,const StaticTables& t,uint64_t seed,
  for(int i=0;i<15;i++)w.shop[i]=w.shop_ids[i]=0;
  for(int i=0;i<8;i++){w.board[i].present=w.board[i].template_id=0;w.retired[i].present=w.retired[i].template_id=0;}
  for(int i=0;i<4;i++)w.operations[i]=w.previous_operations[i]=0;
- for(int i=0;i<=TRAINING_ROUNDS;i++)w.round_scores[i]=0;
+ for(int i=0;i<TRAINING_ROUNDS;i++)w.round_scores[i]=0;
  for(int id=0;id<TEMPLATE_COUNT;id++){w.remaining[id]=(packs&(1<<field(t,id,PACK)))?max(0,t.pool_copies[id]):0;w.narud_destroyed[id]=w.hero_purchased[id]=0;}
  for(int i=0;i<101;i++)w.upgrade_counts[i]=0;
  for(int id=0;id<31;id++)for(int r=0;r<CHOICE_ROWS;r++)w.choice_memory_affected[id][r]=w.choice_memory_boolean[id][r]=0;

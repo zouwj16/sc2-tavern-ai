@@ -2,6 +2,7 @@
 import ctypes as C
 from pathlib import Path
 import subprocess
+from sc2shop.rounds import TRAINING_ROUNDS
 import numpy as np
 
 FIELDS={
@@ -83,7 +84,7 @@ class Inspector:
         state.hero_purchased={int(i) for i in np.flatnonzero(array(W['hero_purchased'],301,np.uint8))}
         for name in ('operations','previous_operations'):setattr(state,name,dict(zip(('refresh','enter','sell','triple'),array(W[name],4).tolist())))
         state.upgrade_counts=array(W['upgrade_counts'],101).tolist()
-        state.round_scores={r:float(array(W['round_scores']+4*r,1,np.float32)[0]) for r in range(1,state.round+int(state.done))}
+        state.round_scores={r:float(array(W['round_scores']+4*(r % TRAINING_ROUNDS),1,np.float32)[0]) for r in range(1,state.round+int(state.done))}
         selection=array(W['selection'],11);state.selection=PositionSelection(tuple(selection[1:9].tolist()),'deploy',int(selection[9]),int(selection[10])) if selection[0] else None
         target=array(W['target'],4);state.target=TargetRequest(int(target[0]),list(TargetKind)[target[1]-1],'',bool(target[2])) if target[1] else None
         state.target_slots=tuple(s for s in range(1,8) if target[3]&(1<<s))

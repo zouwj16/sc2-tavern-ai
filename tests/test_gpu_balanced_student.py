@@ -83,7 +83,7 @@ def test_card_balance_changes_reward_not_observations_or_gameplay(tmp_path):
                 if not rounds[world,turn,48+slot]:continue
                 template=int(rounds[world,turn,16+slot]);race=rules.templates[template].race if template>0 else int(rounds[world,turn,40+slot])
                 powers[world,turn,slot]*=[1.1,.6,.8,.7][race]
-    expected=powers.sum((1,2))/15/10000
+    expected=(powers.sum(2)*weighted.weights.cpu().numpy()).sum(1)/10000
     np.testing.assert_allclose(returns[1],expected,rtol=3e-5,atol=2e-6)
     assert np.max(np.abs(returns[1]-returns[0]))>.001
     # Removing the rule restores the factor table and rebases, with no world reset.

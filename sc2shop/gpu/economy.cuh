@@ -41,8 +41,8 @@ __device__ void Engine::apply(int action){
  if(action==64){hero_activate();return;}
  if(action>=34&&action<41&&w.hero_state[H_STAGE]){hero_select(action-33);return;}
  if(action==0){
-  w.phase=1;hero_event(HERO_ROUND_END);end_rewards();hero_event(HERO_EXTRA_END);emit({ROUND_END,0,nullptr});hero_event(HERO_FOURTH_END);float parts[8];w.round_scores[w.round]=score(parts);completed_reward=reward_score(parts);
-  w.last_public_score=w.round_scores[w.round];if(t.public_values!=t.reward_values){StaticTables public_tables=t;public_tables.reward_values=t.public_values;w.last_public_score=Engine{w,public_tables}.score();}
+  w.phase=1;hero_event(HERO_ROUND_END);end_rewards();hero_event(HERO_EXTRA_END);emit({ROUND_END,0,nullptr});hero_event(HERO_FOURTH_END);float parts[8];w.round_scores[round_score_slot(w.round)]=score(parts);completed_reward=reward_score(parts);
+  w.last_public_score=w.round_scores[round_score_slot(w.round)];if(t.public_values!=t.reward_values){StaticTables public_tables=t;public_tables.reward_values=t.public_values;w.last_public_score=Engine{w,public_tables}.score();}
   if(round_end)*round_end=w;
   if(round_metrics)measure_round(round_metrics+(w.round-1)*56);
   if(w.round==TRAINING_ROUNDS){w.done=1;return;}

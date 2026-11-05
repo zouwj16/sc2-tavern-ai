@@ -144,7 +144,7 @@ class RoundMeasurements:
 
 def round_power_statistics(episodes):
     from math import fsum, isfinite
-    horizon = TRAINING_ROUNDS if all(16 in e.get('rounds', {}) or '16' in e.get('rounds', {}) for e in episodes) else 15
+    horizon = TRAINING_ROUNDS if all(TRAINING_ROUNDS in e.get('rounds', {}) or str(TRAINING_ROUNDS) in e.get('rounds', {}) for e in episodes) else 15
     if not episodes or not all(all(r in e.get('rounds',{}) or str(r) in e.get('rounds',{}) for r in range(1,horizon+1)) for e in episodes):
         return {}
     result = {}
@@ -208,11 +208,10 @@ def aggregate(episodes):
         result['early_statistics'] = statistics([sum(number(e['rounds'],r) for r in range(1,7))/6 for e in episodes])
     power_rounds = round_power_statistics(episodes)
     if power_rounds: result['round_power_statistics'] = power_rounds
-    power_rounds_as_ints = [r for r in range(1, TRAINING_ROUNDS+1) if all(r in e.get('base_rounds', {}) or str(r) in e.get('base_rounds', {}) for e in episodes)]
     if episodes and all('base_rounds' in e for e in episodes):
         result.update(base_late_statistics=statistics([e['base_late_objective'] for e in episodes]),
                       base_early_statistics=statistics([e['base_early_objective'] for e in episodes]),
-                      base_rounds={str(r):statistics([number(e['base_rounds'],r) for e in episodes]) for r in power_rounds_as_ints},
+                      base_rounds={str(r):statistics([number(e['base_rounds'],r) for e in episodes]) for r in map(int, power_rounds)},
                       round10_tavern_statistics=statistics([e['round10_tavern_level'] for e in episodes]),
                       power_metrics_protocol=episodes[0].get('power_metrics_protocol', 'legacy'),
                       score_definition=('Raw: real board unit values plus accumulated sacrifice resources. Final: all combat effects, race neutral; neither includes tavern rewards.'
@@ -262,7 +261,7 @@ def hero_statistics(evaluation, metric='power'):
     return {hero:dict(mean=fsum(values)/len(values),n=len(values)) for hero,values in grouped.items()}
 
 
-def evaluation_result(episodes, *, strict=False, **metadata):
+def evaluation_result(episodes, *, strict=False, expected_rounds=TRAINING_ROUNDS, **metadata):
     """Build the complete public result once. Callers supply only run metadata."""
     from sc2shop.rl.evaluation import statistics
     if not episodes:raise ValueError('Cannot publish an empty evaluation')
@@ -276,7 +275,7 @@ def evaluation_result(episodes, *, strict=False, **metadata):
             missing=required-row.keys()
             if missing:raise ValueError('Incomplete public episode: '+','.join(sorted(missing)))
             for key in ('rounds','base_rounds','round_tavern_levels'):
-                if {int(k) for k in row[key]}!=set(range(1,TRAINING_ROUNDS+1)):
+                if {int(k) for k in row[key]}!=set(range(1,expected_rounds+1)):
                     raise ValueError('Incomplete public round history: '+key)
             if row['power_metrics_protocol'] not in ('raw-and-final-neutral-v1', POWER_METRICS_PROTOCOL):
                 raise ValueError('Unrecognized public combat metrics')

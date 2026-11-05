@@ -54,7 +54,8 @@ def test_all_round_live_rules_and_reward_only(tmp_path):
         assert np.all(old==round_number)
         if round_number not in seen:
             scores=base.state[:,layout['last_public_score']:layout['last_public_score']+4].cpu().numpy().copy().view(np.float32).reshape(-1)
-            training=base.state[:,layout['round_scores']+round_number*4:layout['round_scores']+(round_number+1)*4].cpu().numpy().copy().view(np.float32).reshape(-1)
+            offset=layout['round_scores']+(round_number % 16)*4
+            training=base.state[:,offset:offset+4].cpu().numpy().copy().view(np.float32).reshape(-1)
             assert (training>scores).all()
             expected=10*np.maximum(0,7000+100*round_number-scores)*.32/10000
             np.testing.assert_allclose((base.rewards-changed.rewards).cpu().numpy(),expected,rtol=1e-5,atol=1e-6)
