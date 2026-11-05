@@ -3,6 +3,7 @@
 All initialized economy rules use direct Python. Unknown rules fail atomically.
 Explicit policy restrictions narrow the action mask without changing effects.
 """
+from sc2shop.rounds import TRAINING_ROUNDS, spread_last_two
 import copy
 import math
 import random
@@ -69,6 +70,7 @@ class NativeEconomy:
         normalized = np.asarray(weights, dtype=np.float64)
         normalized /= normalized.sum()
         self.weights = tuple(normalized)
+        self.late_score_weights = spread_last_two(self.weights)
         if not math.isfinite(scale) or scale <= 0 or max_steps < 1:
             raise ValueError('Positive scale and step horizon required')
         self.scale, self.shaping, self.max_steps = float(scale), bool(shaping), max_steps
@@ -153,11 +155,11 @@ class NativeEconomy:
     def potential(self):
         if self.state.done:
             return 0.
-        remaining = sum(w for turn, w in enumerate(self.weights, 7) if turn not in self.state.round_scores)
+        remaining = sum(w for turn, w in enumerate(self.late_score_weights, 7) if turn not in self.state.round_scores)
         return float(remaining * self.power() / self.scale)
 
     def objective(self):
-        return float(sum(w * self.state.round_scores.get(turn, 0.) for turn, w in enumerate(self.weights, 7)))
+        return float(sum(w * self.state.round_scores.get(turn, 0.) for turn, w in enumerate(self.late_score_weights, 7)))
 
     def _deal_shop(self):
         from .heroes_second import shop_races
@@ -311,10 +313,10 @@ class NativeEconomy:
         state = clone_state(snapshot.state)
         if not isinstance(state, GameState) or state.hero not in (self.hero_pool or (self.hero,)):
             raise ValueError("Snapshot hero is outside the configured cohort")
-        if (not isinstance(state, GameState) or not 1 <= state.round <= 15
+        if (not isinstance(state, GameState) or not 1 <= state.round <= TRAINING_ROUNDS
                 or not 0 <= state.steps <= self.max_steps
                 or state.phase not in ('shop', 'shop_end', 'preparation')
-                or state.done and (state.round != 15 or 15 not in state.round_scores)
+                or state.done and (state.round != TRAINING_ROUNDS or TRAINING_ROUNDS not in state.round_scores)
                 or len(state.shop) != 15 or len(state.shop_ids) != 15 or len(state.board) != 8):
             raise ValueError('Invalid snapshot episode state')
         if set(state.player) != set(self.rules.observation_defaults['player']):
@@ -424,7 +426,7 @@ class NativeEconomy:
             self._apply(action)
             self.state.steps += 1
             if self.state.steps >= self.max_steps and not self.state.done:
-                raise RuntimeError('Training episode exceeded max_steps before round 15')
+                raise RuntimeError('Training episode exceeded max_steps before round 16')
             # Mutation never sees cached scores. An exclusive worker may carry
             # this read phase into the next action's pre-mutation potential.
             self._read_power_cache = {}
@@ -432,9 +434,9 @@ class NativeEconomy:
             reward = None
             if compute_reward:
                 reward = sum(
-                    self.weights[turn - 7] * value / self.scale
+                    self.late_score_weights[turn - 7] * value / self.scale
                     for turn, value in self.state.round_scores.items()
-                    if 7 <= turn <= 15 and turn not in scores
+                    if 7 <= turn <= TRAINING_ROUNDS and turn not in scores
                 )
                 if self.shaping:
                     reward += self.potential() - before
@@ -988,7 +990,7 @@ class NativeEconomy:
             self.events.emit(Event(EventKind.ROUND_END))
             fourth_round_end(self)
             self._record_round_score()
-            if state.round == 15:
+            if state.round == TRAINING_ROUNDS:
                 state.done = True
                 return
             self.change_refreshes(-p['gv_玩家免费刷新次数之中仅限本回合的部分'])

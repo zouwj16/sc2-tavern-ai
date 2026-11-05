@@ -6,7 +6,7 @@ from tests.rule_data import exact
 from sc2shop.rl.net_objective import penalty
 
 
-@pytest.mark.parametrize('round_number', range(1,16))
+@pytest.mark.parametrize('round_number', range(1,17))
 @pytest.mark.parametrize('power', [6000.,7000.,8000.])
 def test_each_round_boundary_and_once(round_number,power):
     env=make({f'round{round_number}_power_floor':7000,'power_floor_penalty_coefficient':10})
@@ -18,7 +18,7 @@ def test_each_round_boundary_and_once(round_number,power):
 
 
 def test_all_rounds_state_snapshot_and_public_measurement():
-    parameters={f'round{r}_power_floor':7000 for r in range(1,16)}
+    parameters={f'round{r}_power_floor':7000 for r in range(1,17)}
     parameters['power_floor_penalty_coefficient']=10
     base,changed=make(),make(parameters)
     delta=0.
@@ -27,23 +27,23 @@ def test_all_rounds_state_snapshot_and_public_measurement():
         assert exact(one[0],two[0]) and exact(base.state,changed.state)
         delta+=one[1]-two[1]
         if one[2]:break
-    assert base.state.done and set(changed.round_power_floor_records)==set(range(1,16))
+    assert base.state.done and set(changed.round_power_floor_records)==set(range(1,17))
     assert delta==pytest.approx(changed.power_floor_penalty_total()/changed.scale)
     restored=make(parameters);restored.restore_replay(changed.replay_state())
     assert exact(changed.replay_state(),restored.replay_state())
     public={r:v[0] for r,v in changed.round_power_floor_records.items()}
-    assert penalty(public,[.1]*15,[7000]*15,10)==pytest.approx(changed.power_floor_penalty_total())
+    assert penalty(public,[.1]*16,[7000]*16,10)==pytest.approx(changed.power_floor_penalty_total())
 
 
 def test_zero_removes_constraint_and_hot_plan_is_staged():
-    params={f'round{r}_power_floor':7000 for r in range(1,16)}
+    params={f'round{r}_power_floor':7000 for r in range(1,17)}
     env=make(params)
-    off=document(env,{f'round{r}_power_floor':0 for r in range(1,16)},2)
+    off=document(env,{f'round{r}_power_floor':0 for r in range(1,17)},2)
     env.stage_live_rules(off)
     assert env.power_floor_enabled
     env.reset(456)
     assert not env.power_floor_enabled
-    for r in range(1,16):
+    for r in range(1,17):
         env.state.round=r;env._record_round_score()
     assert env.round_power_floor_records=={}
 

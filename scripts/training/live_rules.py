@@ -61,8 +61,8 @@ def main():
             weights = old['permanent']['round_score_weights']
             if weights is None:
                 weights = config['round_score_weights']
-            if len(weights) != 15:
-                raise ValueError('Expected fifteen current round weights')
+            from sc2shop.rounds import score_weights
+            weights = score_weights(weights)
             new = copy.deepcopy(old)
             new['permanent']['round_score_weights'] = [value*factor if i < 7 else value for i,value in enumerate(weights)]
             scaled = dict(factor=factor, before=weights, after=new['permanent']['round_score_weights'], previous_plan=old)

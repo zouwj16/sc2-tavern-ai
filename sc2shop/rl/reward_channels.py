@@ -1,4 +1,5 @@
 """Optional additive reward channels on the shared environment and snapshot path."""
+from sc2shop.rounds import TRAINING_ROUNDS
 import numpy as np
 
 RACES = ('protoss', 'zerg', 'terran')
@@ -72,7 +73,7 @@ class RewardChannels:
     def _refresh(self):
         self.parts = PowerParts(self.env)
         self.weights = np.asarray(self.env.round_score_weights, dtype=np.float64)
-        if self.weights.shape != (15,) or not np.isfinite(self.weights).all() or (self.weights < 0).any():
+        if self.weights.shape != (TRAINING_ROUNDS,) or not np.isfinite(self.weights).all() or (self.weights < 0).any():
             raise ValueError('Invalid round reward weights')
 
     def reset(self, seed=0, options=None):

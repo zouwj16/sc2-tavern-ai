@@ -1,5 +1,7 @@
 """The shared evaluation collection and publication contract for every learner."""
 
+from sc2shop.rounds import TRAINING_ROUNDS
+
 PUBLICATION_PROTOCOL = 'evaluation-publication-v1'
 POWER_METRICS_PROTOCOL = 'raw-with-sacrifice-and-final-neutral-v2'
 
@@ -72,7 +74,7 @@ class RoundMeasurements:
             public_values = self.env.power_unit_values
         self.final[state.round] = self.original_power(unit_values=public_values)
         self.levels[state.round] = state.player['gv_玩家的酒馆等级']
-        if state.round == 15:
+        if state.round == TRAINING_ROUNDS:
             self.final_cards = card_metrics().measure(self.env,self.original_power)
             self.final_unit_count = final_unit_count(self.env)
             from .unit_composition import measure
@@ -92,19 +94,19 @@ class RoundMeasurements:
 
     def episode(self):
         if self.original_power is None: return {}
-        if set(self.base) != set(range(1,16)):
-            raise ValueError('Evaluation did not measure all 15 round ends')
+        if set(self.base) != set(range(1,TRAINING_ROUNDS+1)):
+            raise ValueError('Evaluation did not measure all 16 round ends')
         PROTOCOL = POWER_METRICS_PROTOCOL
         weights = getattr(self.env, 'round_score_weights', None)
         if weights is None:
-            weights = [getattr(self.env, 'early_score_weight', 0.) / 6] * 6 + list(self.env.weights)
+            weights = [getattr(self.env, 'early_score_weight', 0.) / 6] * 6 + list(self.env.late_score_weights)
         from .reward_channels import shares
         import numpy as np
-        decomposed = all(self.race_power[r] is not None for r in range(1,16))
+        decomposed = all(self.race_power[r] is not None for r in range(1,TRAINING_ROUNDS+1))
         integrated = (sum((w*np.asarray(self.race_power[r]) for r,w in enumerate(weights,1)), np.zeros(3))
                       if decomposed else None)
         integrated_neutral = (sum(w*np.asarray(self.neutral_power[r]) for r,w in enumerate(weights,1))
-                              if decomposed and all(self.neutral_power[r] is not None for r in range(1,16)) else None)
+                              if decomposed and all(self.neutral_power[r] is not None for r in range(1,TRAINING_ROUNDS+1)) else None)
         allocation = shares(integrated) if decomposed else None
         unit_allocation = (shares([*integrated, max(0., float(integrated_neutral))])
                            if integrated is not None and integrated_neutral is not None else None)
@@ -126,11 +128,11 @@ class RoundMeasurements:
                     round_race_power=dict(self.race_power), race_power_protocol='weighted-round-power-prices-v1',
                     objective=sum(w*self.final[r] for r,w in enumerate(weights,1)),
                     power_objective=sum(w*self.final[r] for r,w in enumerate(weights,1)),
-                    late_objective=sum(w*self.final[r] for r,w in enumerate(self.env.weights,7)),
+                    late_objective=sum(w*self.final[r] for r,w in enumerate(self.env.late_score_weights,7)),
                     early_power_mean=sum(self.final[r] for r in range(1,7))/6,
                     base_rounds=dict(self.base), round_tavern_levels=dict(self.levels),
                     base_early_power_mean=sum(self.base[r] for r in range(1,7))/6,
-                    base_late_objective=sum(w*self.base[r] for r,w in enumerate(self.env.weights,7)),
+                    base_late_objective=sum(w*self.base[r] for r,w in enumerate(self.env.late_score_weights,7)),
                     base_early_objective=sum(self.base[r] for r in range(1,7))/6,
                     round10_tavern_level=self.levels[10],final_card_power=self.final_cards,
                     **({'final_unit_count':self.final_unit_count} if self.final_unit_count is not None else {}),
@@ -142,10 +144,11 @@ class RoundMeasurements:
 
 def round_power_statistics(episodes):
     from math import fsum, isfinite
-    if not episodes or not all(all(r in e.get('rounds',{}) or str(r) in e.get('rounds',{}) for r in range(1,16)) for e in episodes):
+    horizon = TRAINING_ROUNDS if all(16 in e.get('rounds', {}) or '16' in e.get('rounds', {}) for e in episodes) else 15
+    if not episodes or not all(all(r in e.get('rounds',{}) or str(r) in e.get('rounds',{}) for r in range(1,horizon+1)) for e in episodes):
         return {}
     result = {}
-    for r in range(1,16):
+    for r in range(1,horizon+1):
         values = [e['rounds'][r] if r in e['rounds'] else e['rounds'][str(r)] for e in episodes]
         if not all(isfinite(v) for v in values): return {}
         result[str(r)] = dict(mean=fsum(values)/len(values), n=len(values))
@@ -205,10 +208,11 @@ def aggregate(episodes):
         result['early_statistics'] = statistics([sum(number(e['rounds'],r) for r in range(1,7))/6 for e in episodes])
     power_rounds = round_power_statistics(episodes)
     if power_rounds: result['round_power_statistics'] = power_rounds
+    power_rounds_as_ints = [r for r in range(1, TRAINING_ROUNDS+1) if all(r in e.get('base_rounds', {}) or str(r) in e.get('base_rounds', {}) for e in episodes)]
     if episodes and all('base_rounds' in e for e in episodes):
         result.update(base_late_statistics=statistics([e['base_late_objective'] for e in episodes]),
                       base_early_statistics=statistics([e['base_early_objective'] for e in episodes]),
-                      base_rounds={str(r):statistics([number(e['base_rounds'],r) for e in episodes]) for r in range(1,16)},
+                      base_rounds={str(r):statistics([number(e['base_rounds'],r) for e in episodes]) for r in power_rounds_as_ints},
                       round10_tavern_statistics=statistics([e['round10_tavern_level'] for e in episodes]),
                       power_metrics_protocol=episodes[0].get('power_metrics_protocol', 'legacy'),
                       score_definition=('Raw: real board unit values plus accumulated sacrifice resources. Final: all combat effects, race neutral; neither includes tavern rewards.'
@@ -272,7 +276,7 @@ def evaluation_result(episodes, *, strict=False, **metadata):
             missing=required-row.keys()
             if missing:raise ValueError('Incomplete public episode: '+','.join(sorted(missing)))
             for key in ('rounds','base_rounds','round_tavern_levels'):
-                if {int(k) for k in row[key]}!=set(range(1,16)):
+                if {int(k) for k in row[key]}!=set(range(1,TRAINING_ROUNDS+1)):
                     raise ValueError('Incomplete public round history: '+key)
             if row['power_metrics_protocol'] not in ('raw-and-final-neutral-v1', POWER_METRICS_PROTOCOL):
                 raise ValueError('Unrecognized public combat metrics')
@@ -280,7 +284,7 @@ def evaluation_result(episodes, *, strict=False, **metadata):
     result=dict(metadata,status='complete',episodes=episodes,
         statistics=statistics([e['objective'] for e in episodes]),
         rounds={str(r):statistics([e['rounds'].get(r,e['rounds'].get(str(r))) for e in episodes])
-                for r in range(1,16) if all(r in e.get('rounds',{}) or str(r) in e.get('rounds',{}) for e in episodes)},
+                for r in range(1,TRAINING_ROUNDS+1) if all(r in e.get('rounds',{}) or str(r) in e.get('rounds',{}) for e in episodes)},
         completion_rate=1.,failures=0,**aggregate(episodes))
     result['card_power_statistics']=card_metrics().statistics(result)
     if all('net_objective' in e for e in episodes):

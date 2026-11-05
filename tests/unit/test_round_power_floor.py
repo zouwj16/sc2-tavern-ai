@@ -25,7 +25,7 @@ def document(env, parameters, revision=1):
 
 def make(parameters=None):
     env=LiveTrainingEnv(hero='雷诺',power_scoring_v7=True,power_auras_v8=True,
-                        early_tavern_bonuses=None,round_score_weights=[.1]*15,turn_action_limit=20)
+                        early_tavern_bonuses=None,round_score_weights=[.1]*16,turn_action_limit=20)
     if parameters is not None:env.stage_live_rules(document(env,parameters))
     env.reset(123)
     return env

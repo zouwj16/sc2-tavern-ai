@@ -7,6 +7,8 @@
 
 namespace tavern {
 
+constexpr int TRAINING_ROUNDS = 16;
+
 enum TemplateColumn { PRESENT,TIER,RACE,IDENTITY,SUBTYPE,PACK,FLAGS,UNITS,UPGRADES,COPIES,TAGS };
 enum CardFlag { GOLD=1,SALE_PROTECTED=2,EVOLVED3=4,PROJECTION=8,UNITS2=16 };
 enum Behavior { NORMAL,MINER,EGG,INERT,QUEEN,INFECTED,FACTORY,OUTLAW };
@@ -73,7 +75,7 @@ struct World {
  int hero_stock[500],hero_catalog[50][3],hero_offers[5];
  Card board[8],retired[8];
  int operations[4],previous_operations[4];
- float round_scores[16],potential,last_public_score;
+ float round_scores[TRAINING_ROUNDS+1],potential,last_public_score;
  int turn_steps,forced_turns;
  Choice choices[31]; // IDs 1..30; ID 0 is the source's unqueued temporary choice.
  int choice_order[30],choice_count,last_choice_id;

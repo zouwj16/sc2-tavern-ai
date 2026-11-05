@@ -78,7 +78,7 @@ def test_card_balance_changes_reward_not_observations_or_gameplay(tmp_path):
     np.testing.assert_array_equal(records[0],records[1])
     rounds=records[1];powers=rounds[:,:,8:16].copy()
     for world in range(16):
-        for turn in range(15):
+        for turn in range(16):
             for slot in range(7):
                 if not rounds[world,turn,48+slot]:continue
                 template=int(rounds[world,turn,16+slot]);race=rules.templates[template].race if template>0 else int(rounds[world,turn,40+slot])

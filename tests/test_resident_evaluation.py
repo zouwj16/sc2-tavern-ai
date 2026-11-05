@@ -49,7 +49,7 @@ class ResidentEvaluationTest(unittest.TestCase):
             self.assertIs(evaluator.best_params,params)
             self.assertTrue(all(params[k] is value and next(iter(value.devices())).platform=='gpu' for k,value in before.items()))
             self.assertTrue(torch.equal(rng,torch.cuda.get_rng_state()))
-            self.assertEqual(copies,[(2,15,56),(2,15,56)])
+            self.assertEqual(copies,[(2,16,56),(2,16,56)])
             self.assertEqual(len(histograms),2)
             status=json.loads((folder/'evaluation_status.json').read_text())
             self.assertEqual(status['resources']['execution'],'in-process')

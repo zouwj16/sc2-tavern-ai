@@ -21,7 +21,7 @@
       "id": "example-round-weights-not-active",
       "start_update": 1000000000,
       "end_update": 1000000400,
-      "round_score_weights": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+      "round_score_weights": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0.6666666666666666, 0.6666666666666666, 0.6666666666666666]
     }
   ]
 }

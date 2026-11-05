@@ -56,16 +56,16 @@ class NativeTurnBudgetTests(unittest.TestCase):
         old.state = expected_state
         self.compare_observations(actual[0], old.observe(), mask=False)
 
-    def test_3000_actions_finish_all_15_turns_without_old_2000_episode_failure(self):
+    def test_3200_actions_finish_all_16_turns_without_old_2000_episode_failure(self):
         env = NativeTrainingEnv()
         env.reset(17)
-        for index in range(3000):
+        for index in range(3200):
             _, _, done, truncated, info = env.step(3)
-            self.assertEqual(done, index == 2999)
+            self.assertEqual(done, index == 3199)
             self.assertFalse(truncated)
-        self.assertEqual(env.steps, 3000)
-        self.assertEqual(env.forced_turns, 15)
-        self.assertEqual(set(info['round_scores']), set(range(1,16)))
+        self.assertEqual(env.steps, 3200)
+        self.assertEqual(env.forced_turns, 16)
+        self.assertEqual(set(info['round_scores']), set(range(1,17)))
         self.assertFalse(any(env.action_mask()))
 
     def test_manual_end_turn_resets_budget_and_does_not_force_twice(self):
@@ -226,8 +226,8 @@ class NativeTurnBudgetTests(unittest.TestCase):
                         other.restore_replay(json.loads(json.dumps(env.replay_state())))
                         self.assertEqual(env.get_state(),other.get_state())
                     if done: break
-                else: self.fail('full 15-round trajectory did not finish')
-                self.assertEqual(set(info['round_scores']),set(range(1,16)))
+                else: self.fail('full 16-round trajectory did not finish')
+                self.assertEqual(set(info['round_scores']),set(range(1,17)))
 
 
 if __name__ == '__main__':

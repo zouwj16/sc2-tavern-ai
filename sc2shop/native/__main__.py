@@ -1,4 +1,5 @@
 """Run a standalone handwritten economy episode without the legacy runtime."""
+from sc2shop.rounds import TRAINING_ROUNDS
 import argparse
 import json
 import random
@@ -11,7 +12,7 @@ def main():
     parser.add_argument('--seed',type=int,default=17)
     parser.add_argument('--packs',type=int,nargs='+')
     parser.add_argument('--actions',type=int,nargs='*',help='Compatible action IDs to execute')
-    parser.add_argument('--random-episode',action='store_true',help='Uniform legal actions through round 15')
+    parser.add_argument('--random-episode',action='store_true',help='Uniform legal actions through round 16')
     args=parser.parse_args()
     env=NativeEconomy(packs=args.packs)
     env.reset(args.seed)
@@ -23,7 +24,7 @@ def main():
         while not env.state.done:
             env.step(chooser.choice([i for i,legal in enumerate(env.action_mask()) if legal]))
     else:
-        for _ in range(15):
+        for _ in range(TRAINING_ROUNDS):
             env.step(0)
     print(json.dumps(dict(seed=args.seed,round=env.state.round,done=env.state.done,
                           power=env.power(),actions=env.state.trace,**env.info()),ensure_ascii=False,indent=2))

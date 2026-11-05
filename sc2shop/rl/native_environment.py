@@ -3,6 +3,7 @@
 Keep the existing feature schema while versioning training turn budgets and
 legal-mask corrections separately. Historical replays require an audited copy.
 """
+from sc2shop.rounds import TRAINING_ROUNDS, score_weights
 from dataclasses import dataclass
 import math
 from ..native.buff_concentration import BONUSES, EXCLUDED, PROTOCOL as CONCENTRATION_PROTOCOL
@@ -78,7 +79,7 @@ class NativeTrainingEnv(NativeEconomy):
             raise ValueError('power_auras_v8 requires power_scoring_v7')
         self.power_auras_v8 = power_auras_v8
         self.round_base_scores = {}
-        self.round_power_floor_thresholds = (0.,) * 15
+        self.round_power_floor_thresholds = (0.,) * TRAINING_ROUNDS
         self.power_floor_penalty_coefficient = POWER_FLOOR_PENALTY_COEFFICIENT
         self.power_floor_enabled = False
         self.round_power_floor_records = {}
@@ -111,16 +112,15 @@ class NativeTrainingEnv(NativeEconomy):
         if (len(self.early_tavern_bonuses) != 3
                 or any(not math.isfinite(x) or x < 0 for x in self.early_tavern_bonuses)
                 or len(self.early_tavern_full_rounds) != 3
-                or any(type(x) is not int or not 1 <= x <= 15 for x in self.early_tavern_full_rounds)
+                or any(type(x) is not int or not 1 <= x <= TRAINING_ROUNDS for x in self.early_tavern_full_rounds)
                 or type(early_tavern_fade_rounds) is not int or early_tavern_fade_rounds < 1):
             raise ValueError('Invalid early tavern reward schedule')
         self.tavern_bonus = 0.
         self.round_tavern_levels = {}
-        self.round_score_weights = None if round_score_weights is None else tuple(float(w) for w in round_score_weights)
+        self.round_score_weights = None if round_score_weights is None else tuple(score_weights(round_score_weights))
         if self.round_score_weights is not None:
-            if (len(self.round_score_weights) != 15 or any(not math.isfinite(w) or w < 0 for w in self.round_score_weights)
-                    or sum(self.round_score_weights) <= 0 or self.early_score_weight):
-                raise ValueError('Fifteen finite nonnegative round weights required; early_score_weight must be zero')
+            if self.early_score_weight:
+                raise ValueError('early_score_weight must be zero with explicit round weights')
         options.setdefault('max_steps', 10000)
         self.turn_action_limit = turn_action_limit
         self.auxiliary_target_mask = auxiliary_target_mask
@@ -266,10 +266,10 @@ class NativeTrainingEnv(NativeEconomy):
         if self.power_scoring_v7:
             self.round_base_scores[self.state.round] = self.base_power()
         r = self.state.round
-        if self.power_floor_enabled and 1 <= r <= 15 and self.round_power_floor_thresholds[r-1] > 0 and r not in self.round_power_floor_records:
+        if self.power_floor_enabled and 1 <= r <= TRAINING_ROUNDS and self.round_power_floor_thresholds[r-1] > 0 and r not in self.round_power_floor_records:
             threshold = self.round_power_floor_thresholds[r-1]
             public = self.power(unit_values=getattr(self, 'public_unit_values', self.power_unit_values))
-            weight = self.round_score_weights[r-1] if self.round_score_weights is not None else (self.early_score_weight / 6 if r < 7 else self.weights[r-7])
+            weight = self.round_score_weights[r-1] if self.round_score_weights is not None else (self.early_score_weight / 6 if r < 7 else self.late_score_weights[r-7])
             penalty = self.power_floor_penalty_coefficient * max(0., threshold-public) * weight
             self.round_power_floor_records[r] = (float(public), float(penalty))
 
@@ -348,7 +348,7 @@ class NativeTrainingEnv(NativeEconomy):
         reward += self.tavern_bonus - tavern_before
         reward -= (self.power_floor_penalty_total() - floor_before) / self.scale
         if self.round_score_weights is not None:
-            reward += sum((self.round_score_weights[r-1] - (self.weights[r-7] if r >= 7 else 0.)) * value / self.scale
+            reward += sum((self.round_score_weights[r-1] - (self.late_score_weights[r-7] if r >= 7 else 0.)) * value / self.scale
                           for r, value in self.state.round_scores.items() if r not in previous)
             return obs, float(reward), done, truncated, info
         early = sum(value for r, value in self.state.round_scores.items() if r <= 6 and r not in previous)
@@ -388,7 +388,7 @@ class NativeTrainingEnv(NativeEconomy):
         if self.freeze_end_turn:
             if self.state.player['gv_陈列商品被锁定']:
                 return [Action('end_turn')]
-            if self.state.round == 15 or not any(self.state.shop[1:9]):
+            if self.state.round == TRAINING_ROUNDS or not any(self.state.shop[1:9]):
                 result = [a for a in result if a.kind != 'freeze']
         if self.action_hygiene:
             from .action_rules import constrain
@@ -459,7 +459,7 @@ class NativeTrainingEnv(NativeEconomy):
         floor_records = {}
         if isinstance(snapshot, PowerFloorSnapshot):
             if (snapshot.format_version != 1 or not isinstance(snapshot.records, tuple)
-                    or any(not isinstance(row,tuple) or len(row)!=3 or type(row[0]) is not int or not 1<=row[0]<=15
+                    or any(not isinstance(row,tuple) or len(row)!=3 or type(row[0]) is not int or not 1<=row[0]<=TRAINING_ROUNDS
                            or any(type(v) not in (int,float) or not math.isfinite(v) or v<0 for v in row[1:]) for row in snapshot.records)
                     or tuple(sorted(set(row[0] for row in snapshot.records)))!=tuple(row[0] for row in snapshot.records)):
                 raise ValueError('Invalid power floor snapshot')
@@ -469,7 +469,7 @@ class NativeTrainingEnv(NativeEconomy):
         if self.power_scoring_v7:
             if (not isinstance(snapshot, PowerScoringSnapshot) or snapshot.format_version != 1
                     or not isinstance(snapshot.round_base_scores, tuple)
-                    or any(type(r) is not int or not 1 <= r <= 15 or not isinstance(p, (int, float))
+                    or any(type(r) is not int or not 1 <= r <= TRAINING_ROUNDS or not isinstance(p, (int, float))
                            or not math.isfinite(p) or p < 0 for r, p in snapshot.round_base_scores)
                     or tuple(sorted(dict(snapshot.round_base_scores).items())) != snapshot.round_base_scores):
                 raise ValueError('Invalid base power snapshot')
@@ -493,7 +493,7 @@ class NativeTrainingEnv(NativeEconomy):
                     or not math.isfinite(snapshot.tavern_bonus)
                     or not 0 <= snapshot.tavern_bonus <= sum(self.early_tavern_bonuses) + 1e-12
                     or not isinstance(snapshot.round_tavern_levels, tuple)
-                    or any(type(r) is not int or not 1 <= r <= 15 or type(t) is not int or not 1 <= t <= 6
+                    or any(type(r) is not int or not 1 <= r <= TRAINING_ROUNDS or type(t) is not int or not 1 <= t <= 6
                            for r, t in snapshot.round_tavern_levels)
                     or tuple(sorted(dict(snapshot.round_tavern_levels).items())) != snapshot.round_tavern_levels):
                 raise ValueError('Invalid tavern reward snapshot')
@@ -513,7 +513,7 @@ class NativeTrainingEnv(NativeEconomy):
         if (not isinstance(snapshot, TrainingSnapshot) or snapshot.format_version != 1
                 or not isinstance(snapshot.native, Snapshot)
                 or type(snapshot.turn_steps) is not int or not 0 <= snapshot.turn_steps <= snapshot.native.state.steps
-                or type(snapshot.forced_turns) is not int or not 0 <= snapshot.forced_turns <= 15
+                or type(snapshot.forced_turns) is not int or not 0 <= snapshot.forced_turns <= TRAINING_ROUNDS
                 or type(snapshot.last_forced) is not bool):
             raise ValueError('Invalid native training snapshot')
         if commitment and (not set(commitment.shop_ids) <= set(snapshot.native.state.shop_ids[1:9])
@@ -527,7 +527,7 @@ class NativeTrainingEnv(NativeEconomy):
         if set(floor_records)-scored_floor_rounds:
             raise ValueError('Power floor records include unscored rounds')
         for r,(public,penalty) in floor_records.items():
-            weight = self.round_score_weights[r-1] if self.round_score_weights is not None else (self.early_score_weight / 6 if r < 7 else self.weights[r-7])
+            weight = self.round_score_weights[r-1] if self.round_score_weights is not None else (self.early_score_weight / 6 if r < 7 else self.late_score_weights[r-7])
             expected = self.power_floor_penalty_coefficient * max(0.,self.round_power_floor_thresholds[r-1]-public) * weight
             if not math.isclose(penalty,expected,rel_tol=1e-12,abs_tol=1e-9):
                 raise ValueError('Power floor penalty disagrees with episode rules')
@@ -620,7 +620,7 @@ class NativeTrainingEnv(NativeEconomy):
         result['migration_complete'] = True
         if self.power_scoring_v7:
             result.update(base_power=self.base_power(), base_rounds=dict(self.round_base_scores),
-                          base_late_objective=sum(w * self.round_base_scores.get(r, 0.) for r, w in enumerate(self.weights, 7)),
+                          base_late_objective=sum(w * self.round_base_scores.get(r, 0.) for r, w in enumerate(self.late_score_weights, 7)),
                           base_early_power_mean=sum(self.round_base_scores.get(r, 0.) for r in range(1, 7)) / 6)
         result.update(training_protocol=self.protocol, turn_actions=self.turn_steps,
                       forced_end_turn=self.last_forced, forced_end_turns=self.forced_turns)

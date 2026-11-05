@@ -1,4 +1,5 @@
 """Torch-owned storage and native CUDA entry points, with no per-step copies."""
+from sc2shop.rounds import TRAINING_ROUNDS, score_weights
 import ctypes as C
 from pathlib import Path
 import subprocess
@@ -44,7 +45,7 @@ class StaticTables(C.Structure):
         'crowd_index', 'crowd_ids', 'compiled_buffs', 'airdrop_overrides', 'active_upgrades', 'policy_descriptors', 'buff_membership', 'card_reward_factors')]
 
 class TrainingRules(C.Structure):
-    _fields_ = [('weights', C.c_void_p), ('scale', C.c_float), ('floor', C.c_float * 15),
+    _fields_ = [('weights', C.c_void_p), ('scale', C.c_float), ('floor', C.c_float * TRAINING_ROUNDS),
                 ('floor_coefficient', C.c_float), ('turn_limit', C.c_int),
                 ('freeze_end', C.c_int), ('shaping', C.c_int), ('hero_mask', C.c_uint64)]
 
@@ -178,10 +179,10 @@ class DeviceStorage:
         self.state_bytes = self.library.world_bytes()
         # Zeroed so bytes that reset never writes (inactive slots) do not depend on earlier GPU use.
         self.state = torch.zeros((batch, self.state_bytes), dtype=torch.uint8, device=device)
-        self.weights = torch.tensor(round_score_weights or [1/15]*15, device=device, dtype=torch.float32)
+        self.weights = torch.tensor(score_weights(round_score_weights if round_score_weights is not None else [1/15]*15), device=device, dtype=torch.float32)
         parameters = reward_parameters or {}
         self.rules = TrainingRules(self.weights.data_ptr(), scale,
-            (C.c_float*15)(*(parameters.get(f'round{r}_power_floor', 0) for r in range(1,16))),
+            (C.c_float*TRAINING_ROUNDS)(*(parameters.get(f'round{r}_power_floor', 0) for r in range(1,TRAINING_ROUNDS+1))),
             parameters.get('power_floor_penalty_coefficient', POWER_FLOOR_PENALTY_COEFFICIENT), turn_limit, freeze_end, shaping, hero_mask)
         self.feature_count = self.library.observation_floats()+(7*descriptor_width if unit_encoding not in ('ids','rich-counts') else 0)+(64 if unit_encoding.startswith('rich') else 0)
         self.observed_units = 1400 if unit_encoding in ('ids','rich-counts') else 28
@@ -224,10 +225,10 @@ class DeviceStorage:
             arrays=compile_score_tables(load_rules(),self.metadata.units,live.get('reward_parameters'),live.get('buff_coefficients'))
             for name,array in arrays.items():upload(name,array)
             parameters=live.get('reward_parameters',{})
-            for i,r in enumerate(range(1,16)):self.rules.floor[i]=parameters.get(f'round{r}_power_floor',0)
+            for i,r in enumerate(range(1,TRAINING_ROUNDS+1)):self.rules.floor[i]=parameters.get(f'round{r}_power_floor',0)
             self.rules.floor_coefficient=parameters.get('power_floor_penalty_coefficient',POWER_FLOOR_PENALTY_COEFFICIENT)
         if profile['round_score_weights']!=previous['round_score_weights']:
-            self.weights.copy_(torch.tensor(profile['round_score_weights'],device=self.state.device));reward_changed=True
+            self.weights.copy_(torch.tensor(score_weights(profile['round_score_weights']),device=self.state.device));reward_changed=True
         if reward_changed:
             self.rebase_reward()
 

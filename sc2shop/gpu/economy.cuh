@@ -45,7 +45,7 @@ __device__ void Engine::apply(int action){
   w.last_public_score=w.round_scores[w.round];if(t.public_values!=t.reward_values){StaticTables public_tables=t;public_tables.reward_values=t.public_values;w.last_public_score=Engine{w,public_tables}.score();}
   if(round_end)*round_end=w;
   if(round_metrics)measure_round(round_metrics+(w.round-1)*56);
-  if(w.round==15){w.done=1;return;}
+  if(w.round==TRAINING_ROUNDS){w.done=1;return;}
   refreshes(w,-w.player[P_TEMP_REFRESH]);for(int s=1;s<=7;s++)if(w.board[s].present)w.board[s].custom[23]=0;
   w.player[P_MINERAL_CAP]=fminf(10,w.player[P_MINERAL_CAP]+1);w.player[P_MINERALS]=w.player[P_MINERAL_CAP];if(w.player[P_GAS]<w.player[P_GAS_CAP])gas(w,max(0,int(w.player[P_GAS_INCOME])));
   w.round++;w.phase=2;hero_event(HERO_PREPARE);if(w.player[P_TAVERN_COST]>=1)w.player[P_TAVERN_COST]--;deal_shop(w,t);w.player[P_FROZEN]=0;p(w,"gv_反应堆额外生产已更新")=1;w.phase=0;

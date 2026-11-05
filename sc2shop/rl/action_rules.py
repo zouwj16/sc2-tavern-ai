@@ -1,4 +1,5 @@
 """Versioned training constraints; these do not change native game mechanics."""
+from sc2shop.rounds import TRAINING_ROUNDS
 from ..native.state import Action
 
 
@@ -39,9 +40,9 @@ def constrain(env, legal):
     if p['gv_陈列商品被锁定']:
         return [Action('end_turn')]
     result = list(legal)
-    if not any(env.state.shop[1:9]) or env.state.round == 15:
+    if not any(env.state.shop[1:9]) or env.state.round == TRAINING_ROUNDS:
         result = [a for a in result if a.kind != 'freeze']
-    if env.state.round < 15 and Action('refresh') in result:
+    if env.state.round < TRAINING_ROUNDS and Action('refresh') in result:
         money = p['gv_玩家的晶体矿数']
         price = p['gv_玩家主动刷新陈列商品需要晶体矿数']
         cost = 0 if p['gv_玩家免费刷新次数'] > 0 else price

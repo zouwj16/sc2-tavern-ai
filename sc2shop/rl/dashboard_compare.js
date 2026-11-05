@@ -309,6 +309,7 @@ const PERFORMANCE=[
  {key:'j',title:'综合得分 J',sub:'加权战力 − 低战力惩罚',single:S('net_objective_statistics')},
  {key:'early',title:'前 6 回合均值',sub:'第 1–6 回合，回合结束效果结算后',base:S('base_early_statistics'),bonus:S('early_statistics'),floor0:true},
  {key:'r10',title:'第 10 回合战力',sub:'回合结束效果结算后',base:R('base_rounds',10),bonus:R('rounds',10),floor0:true},
+ {key:'r16',title:'第 16 回合战力',sub:'回合结束效果结算后',base:R('base_rounds',16),bonus:R('rounds',16),floor0:true},
  {key:'r15',title:'第 15 回合战力',sub:'回合结束效果结算后',base:R('base_rounds',15),bonus:R('rounds',15),floor0:true},
  {key:'tavern',title:'第 10 回合酒馆等级',sub:'第 10 回合结束时的平均等级',single:S('round10_tavern_statistics'),domain:[1,6]}];
 const TRAINING=[

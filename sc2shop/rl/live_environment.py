@@ -1,4 +1,5 @@
 """Episode-boundary rule swaps; inherited per-action execution is unchanged."""
+from sc2shop.rounds import TRAINING_ROUNDS, score_weights
 from collections import OrderedDict
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -56,7 +57,7 @@ class LiveTrainingEnv(NativeTrainingEnv):
                       MappingProxyType({int(k):v for k,v in cards.items()})) if races or cards else None
         result=(_freeze(document),MappingProxyType(values) if isinstance(values,dict) else values,
             MappingProxyType(public) if isinstance(public,dict) else public,MappingProxyType(pool),
-            tuple(document['round_score_weights']) if document['round_score_weights'] is not None else self._live_base_weights,
+            tuple(score_weights(document['round_score_weights'])) if document['round_score_weights'] is not None else self._live_base_weights,
             MappingProxyType(dict(document.get('reward_parameters',{}))),
             MappingProxyType(dict(document.get('permanent_reward_parameters',{}))),
             compile_coefficients(document.get('buff_coefficients',{}),self.rules),
@@ -69,7 +70,7 @@ class LiveTrainingEnv(NativeTrainingEnv):
         self.invalidate_step_scores()
         self._live_active=compiled
         _,self.power_unit_values,self.public_unit_values,self.pool_copies,self.round_score_weights,self.live_reward_parameters,self.live_public_reward_parameters,self.live_buff_coefficients,self.live_public_buff_coefficients,self.card_reward_factors=compiled
-        self.round_power_floor_thresholds = tuple(float(self.live_reward_parameters.get('round%d_power_floor'%r,0.)) for r in range(1,16))
+        self.round_power_floor_thresholds = tuple(float(self.live_reward_parameters.get('round%d_power_floor'%r,0.)) for r in range(1,TRAINING_ROUNDS+1))
         self.power_floor_penalty_coefficient = float(self.live_reward_parameters.get('power_floor_penalty_coefficient',POWER_FLOOR_PENALTY_COEFFICIENT))
         self.power_floor_enabled = self.power_floor_penalty_coefficient > 0 and any(self.round_power_floor_thresholds)
         from ..native.crowd_diminishing import enabled_kinds
@@ -80,7 +81,7 @@ class LiveTrainingEnv(NativeTrainingEnv):
         self._live_protocol=super().protocol
         if any(self.round_power_floor_thresholds):
             self._live_protocol['round_power_floor_penalty'] = dict(
-                version='public-round-end-shortfall-v1',rounds=list(range(1,16)),thresholds=list(self.round_power_floor_thresholds),
+                version='public-round-end-shortfall-v1',rounds=list(range(1,TRAINING_ROUNDS+1)),thresholds=list(self.round_power_floor_thresholds),
                 coefficient=self.power_floor_penalty_coefficient,weighting='existing round weight; once at round end',
                 scope='training reward only; public power and public objective unchanged')
         self._live_protocol['buff_coefficients']={k:dict(v,units=dict(v.get('units',{})))

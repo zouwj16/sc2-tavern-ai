@@ -1,4 +1,5 @@
 """Validated data-only rule editions; never perform file I/O in environments."""
+from sc2shop.rounds import TRAINING_ROUNDS, score_weights
 import copy
 import hashlib
 import json
@@ -37,10 +38,10 @@ def _operations(data,rules,temporary=False):
             continue
         if key=='round_score_weights':
             if values is not None:
-                if not isinstance(values,(list,tuple)) or len(values)!=15:raise ValueError('Expected weights for rounds 1..15')
+                if not isinstance(values,(list,tuple)) or len(values) not in (TRAINING_ROUNDS - 1, TRAINING_ROUNDS):raise ValueError('Expected weights for 15 or 16 rounds')
                 for value in values:_number(value,1e6)
                 if sum(values)<=0:raise ValueError('Round weights must have a positive total')
-                result[key]=list(values)
+                result[key]=score_weights(values)
             continue
         if not isinstance(values,dict):raise ValueError('Operation values must be objects')
         if key=='hero_probabilities':
@@ -63,7 +64,7 @@ def _operations(data,rules,temporary=False):
                         raise ValueError('Hyperion full-value count must be an integer from 0 to 1000')
                     result[key][identity]=value
                     continue
-                if identity in tuple(f'round{r}_power_floor' for r in range(1,16))+('power_floor_penalty_coefficient',):
+                if identity in tuple(f'round{r}_power_floor' for r in range(1,TRAINING_ROUNDS+1))+('power_floor_penalty_coefficient',):
                     _number(value,1e9)
                     result[key][identity]=value
                     continue

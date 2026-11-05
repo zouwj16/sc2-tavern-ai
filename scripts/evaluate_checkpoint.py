@@ -111,7 +111,7 @@ def evaluate(a, profile, checkpoints):
             evaluation_scoring_protocol=profile['evaluation_scoring_protocol'],
             live_rules_revision=profile['live_rules_effective']['revision'], checkpoint=str(path))
         atomic_json(a.output/(path.stem+'.json'), result)
-        summary[path.stem] = dict(objective=result['statistics']['mean'], final_power=result['rounds']['15']['mean'],
+        summary[path.stem] = dict(objective=result['statistics']['mean'], final_power=result['rounds']['16']['mean'],
                                   seconds=time.perf_counter()-started, timing=timing, n=len(episodes), checkpoint=str(path))
         atomic_json(a.output/'summary.json', summary)
         print(json.dumps(dict(name=path.stem, **summary[path.stem])), flush=True)

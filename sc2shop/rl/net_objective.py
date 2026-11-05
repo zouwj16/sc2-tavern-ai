@@ -22,7 +22,7 @@ def chart_summary(row, profile, cache):
     weights=profile.get('round_score_weights')
     if weights is None:return row
     params=(profile.get('live_rules_effective') or {}).get('reward_parameters',{})
-    floors=[params.get('round%d_power_floor'%r,0) for r in range(1,16)]
+    floors=[params.get('round%d_power_floor'%r,0) for r in range(1,len(weights)+1)]
     coefficient=params.get('power_floor_penalty_coefficient',10.)
     identity=json.dumps([row.get('suite_id'),row.get('update'),row.get('statistics'),weights,floors,coefficient],sort_keys=True)
     path=cache/(hashlib.sha256(identity.encode()).hexdigest()+'.json')

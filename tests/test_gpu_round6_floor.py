@@ -12,9 +12,9 @@ def test_all_round_live_rules_and_reward_only(tmp_path):
     from sc2shop.gpu.diagnostics import Inspector, action_id, FIELDS
     from sc2shop.native.state import Action
     base = DeviceStorage(3,tmp_path/'base',freeze_end=False,shaping=False,
-                         round_score_weights=[.32]*15)
+                         round_score_weights=[.32]*16)
     changed = DeviceStorage(3,tmp_path/'base',freeze_end=False,shaping=False,
-                            round_score_weights=[.32]*15)
+                            round_score_weights=[.32]*16)
     seeds=torch.tensor([100,200,300],device='cuda',dtype=torch.int64)
     heroes=torch.full((3,),49,device='cuda',dtype=torch.int32)
     packs=torch.full((3,),8190,device='cuda',dtype=torch.int32)
@@ -35,14 +35,14 @@ def test_all_round_live_rules_and_reward_only(tmp_path):
         env.tables['public_values']=env.tables['reward_values'].clone()
         env.arguments.public_values=env.tables['public_values'].data_ptr()
         env.tables['reward_values'].mul_(3)
-    prior=dict(round_score_weights=[.32]*15,live_rules_effective=dict(
+    prior=dict(round_score_weights=[.32]*16,live_rules_effective=dict(
         reward_parameters={},reward_values={},buff_coefficients={},pool_copies={}))
     new=copy.deepcopy(prior)
-    new['live_rules_effective']['reward_parameters']={f'round{r}_power_floor':7000+100*r for r in range(1,16)}
+    new['live_rules_effective']['reward_parameters']={f'round{r}_power_floor':7000+100*r for r in range(1,17)}
     new['live_rules_effective']['reward_parameters']['power_floor_penalty_coefficient']=10
     before=changed.state.clone()
     changed.apply_rules(new,prior)
-    assert list(changed.rules.floor) == [7000+100*r for r in range(1,16)]
+    assert list(changed.rules.floor) == [7000+100*r for r in range(1,17)]
     assert torch.equal(before,changed.state)
     actions=torch.full((3,),action_id(Action('end_turn')),device='cuda',dtype=torch.int64)
     seen=set()
@@ -62,10 +62,10 @@ def test_all_round_live_rules_and_reward_only(tmp_path):
         else:
             torch.testing.assert_close(base.rewards,changed.rewards)
         if base.dones.all():break
-    assert seen == set(range(1,16))
+    assert seen == set(range(1,17))
     before=changed.state.clone()
     changed.apply_rules(prior,new)
-    assert list(changed.rules.floor) == [0]*15
+    assert list(changed.rules.floor) == [0]*16
     assert torch.equal(before,changed.state)
     base.reset(seeds,heroes,packs);changed.reset(seeds,heroes,packs)
     for _ in range(100):

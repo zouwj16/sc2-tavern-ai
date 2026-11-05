@@ -1,4 +1,5 @@
 """Numeric, no-commander training adapter over the original rule interpreter."""
+from sc2shop.rounds import TRAINING_ROUNDS, spread_last_two
 import hashlib
 import json
 import random
@@ -36,12 +37,13 @@ def signed_log(x):
 class TrainingEnv(ShopEnv):
     def __init__(self, root=None, weights=None, scale=10000., shaping=True,
                  packs=None, attribute_upgrades=None, max_steps=2000, bootstrap_cache=True):
-        super().__init__(root=root, max_rounds=15, max_steps=max_steps, heroes=(), cache_catalog=True)
+        super().__init__(root=root, max_rounds=TRAINING_ROUNDS, max_steps=max_steps, heroes=(), cache_catalog=True)
         self.cache_bootstrap=bool(bootstrap_cache)
         self.weights = np.asarray(weights if weights is not None else [1.] * 9, dtype=np.float64)
         if self.weights.shape != (9,) or not np.isfinite(self.weights).all() or (self.weights < 0).any() or self.weights.sum() <= 0:
             raise ValueError('weights must be nine nonnegative finite weights with positive sum')
         self.weights /= self.weights.sum()
+        self.late_score_weights = spread_last_two(self.weights)
         if not np.isfinite(scale) or scale <= 0: raise ValueError('scale must be positive')
         self.scale, self.shaping, self.fixed_packs = float(scale), bool(shaping), packs
         self.attribute_upgrades = frozenset(ATTRIBUTE_UPGRADES if attribute_upgrades is None else attribute_upgrades)
@@ -127,7 +129,7 @@ class TrainingEnv(ShopEnv):
 
     def potential(self):
         if self.truncated: return 0.
-        remaining = sum(w for t, w in enumerate(self.weights, 7) if t not in self.round_scores)
+        remaining = sum(w for t, w in enumerate(self.late_score_weights, 7) if t not in self.round_scores)
         return float(remaining * self.power() / self.scale)
 
     def _after_round_end(self):
@@ -135,7 +137,7 @@ class TrainingEnv(ShopEnv):
         self.round_scores[turn] = self.power()
 
     def objective(self):
-        return float(sum(w * self.round_scores.get(t, 0.) for t, w in enumerate(self.weights, 7)))
+        return float(sum(w * self.round_scores.get(t, 0.) for t, w in enumerate(self.late_score_weights, 7)))
 
     def step(self, action):
         return super().step(int(action))
@@ -147,18 +149,18 @@ class TrainingEnv(ShopEnv):
         try:
             with transaction(self.runtime.host):
                 obs, _, _, done, info = super()._step(action)
-                if done and 15 not in self.round_scores:
-                    raise RuntimeError('Training episode exceeded max_steps before round 15; reproduce from seed/actions')
-                reward = sum(self.weights[t-7] * value / self.scale for t, value in self.round_scores.items()
-                             if 7 <= t <= 15 and t not in old_scores)
+                if done and TRAINING_ROUNDS not in self.round_scores:
+                    raise RuntimeError('Training episode exceeded max_steps before round 16; reproduce from seed/actions')
+                reward = sum(self.late_score_weights[t-7] * value / self.scale for t, value in self.round_scores.items()
+                             if 7 <= t <= TRAINING_ROUNDS and t not in old_scores)
                 if self.shaping: reward += self.potential() - before
         except Exception:
             self.round_scores = old_scores
             self.steps, self.truncated = old_steps, old_truncated
             raise
         self.trace.append(self.actions.index(action))
-        # Fifteen rounds is the COMPLETE finite-horizon optimization task, so
-        # this is a terminal state, not a time-limit bootstrap from round 16.
+        # Sixteen rounds is the COMPLETE finite-horizon optimization task, so
+        # this is a terminal state, not a time-limit bootstrap from round 17.
         info.update(round_scores=dict(self.round_scores), objective=self.objective(), packs=self.episode_packs)
         return obs, float(reward), done, False, info
 

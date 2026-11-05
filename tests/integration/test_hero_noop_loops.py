@@ -78,7 +78,7 @@ class HeroNoopLoopTests(unittest.TestCase):
         env = self.env('星港')
         for _ in range(14):
             env.step(Action('end_turn'))
-        self.assertEqual(env.state.round, 15)
+        self.assertEqual(env.state.round, 16)
         self.assertNotIn(Action('hero_skill'), env.legal_actions())
         self.assertIn(Action('end_turn'), env.legal_actions())
 

@@ -1,4 +1,5 @@
 """Validate the native semantic state before accepting a restored snapshot."""
+from sc2shop.rounds import TRAINING_ROUNDS
 import math
 
 from .state import CardRules, ChoiceOption, PendingReward, PositionSelection, TargetKind, TargetRequest, Unit, actions
@@ -50,7 +51,7 @@ def validate_state(state, rules):
         for i in (1, 2):
             if i <= h.get('jukebox_picks', 0):
                 require(h.get('jukebox_pick'+str(i)) in rules.templates and
-                        1 <= h.get('jukebox_pick_round'+str(i), 0) <= 15, 'jukebox pick history')
+                        1 <= h.get('jukebox_pick_round'+str(i), 0) <= TRAINING_ROUNDS, 'jukebox pick history')
     require(h['stage'] in {'雷诺': (0, 1), '探机': (0, 2), '大力神': (0, 3, 4),
                          '机械哨兵': (0, 5), '虫后': (0, 6), 'SCV': (0, 7), '不朽者': (0, 8),
                          '医疗兵': (0, 9), '阿巴瑟': (0, 10), '维京战机': (0, 11),
@@ -96,7 +97,7 @@ def validate_state(state, rules):
     require(all(isinstance(value, int) and value >= 0 for value in state.shop_ids), 'shop IDs')
     require(all(isinstance(action, int) and 0 <= action < _ACTION_COUNT for action in state.trace), 'action trace')
     require(len(state.trace) == state.steps, 'trace length')
-    require(all(1 <= turn <= 15 and finite(score) for turn, score in state.round_scores.items()), 'scores')
+    require(all(1 <= turn <= TRAINING_ROUNDS and finite(score) for turn, score in state.round_scores.items()), 'scores')
     require(all(1 <= slot <= 7 and card.template_id == 0
                 for slot, card in state.retired_cards.items()), 'retired cards')
     for card in state.board + list(state.retired_cards.values()):

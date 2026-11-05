@@ -3,6 +3,7 @@
 Transitions and policy inference stay on device. Only round-end states cross to
 the reporting scorer; no observation conversion or CPU game stepping is needed.
 """
+from sc2shop.rounds import TRAINING_ROUNDS
 import ctypes as C
 from contextlib import nullcontext
 import time
@@ -60,7 +61,7 @@ class FullEvaluator:
                 masks[r,index] = race == label
             masks[5,index] = race not in ('protoss', 'zerg', 'terran')
         self.race_values = masks * values
-        self.reports = torch.empty((device.batch,15,56), device=values.device)
+        self.reports = torch.empty((device.batch,TRAINING_ROUNDS,56), device=values.device)
 
     def run_device(self, cases, predict):
         """Keep all round/card/race measurement on device; transfer once."""

@@ -163,7 +163,7 @@ class NativeEconomyTests(unittest.TestCase):
                                if action.kind in ('end_turn', 'freeze', 'refresh', 'upgrade_tavern')
                                and self.new.action_mask()[i]]
                     self.step_pair(chooser.choice(choices))
-                self.assertEqual(self.new.state.round, 15)
+                self.assertEqual(self.new.state.round, 16)
 
     def test_random_legal_complete_episodes_twenty_four_seeds(self):
         """Every legal action is eligible, including buys, upgrades and choices."""
@@ -175,10 +175,10 @@ class NativeEconomyTests(unittest.TestCase):
                 chooser = random.Random(seed ^ 0x524546)
                 while not self.new.state.done:
                     legal = np.flatnonzero(self.new.observe()['mask']).tolist()
-                    self.assertTrue(legal, 'No legal action before round 15: seed {} step {}'.format(seed, self.new.state.steps))
+                    self.assertTrue(legal, 'No legal action before round 16: seed {} step {}'.format(seed, self.new.state.steps))
                     self.step_pair(self.new.actions[chooser.choice(legal)])
-                self.assertEqual(self.new.state.round, 15)
-                self.assertEqual(len(self.new.state.round_scores), 15)
+                self.assertEqual(self.new.state.round, 16)
+                self.assertEqual(len(self.new.state.round_scores), 16)
 
     def test_reserve_and_sale_retain_pool_and_snapshot(self):
         self.initialize(17)

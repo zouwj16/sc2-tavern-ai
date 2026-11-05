@@ -1,5 +1,6 @@
 """Describe active interventions and verified runtime rules without loading models."""
 
+from sc2shop.rounds import TRAINING_ROUNDS
 from functools import lru_cache
 import json
 from pathlib import Path
@@ -191,7 +192,7 @@ def describe_cuda(config, protocol):
     if config.get('hierarchical_entropy'):
         add('hierarchical_entropy','分层熵','分别鼓励动作类别与类别内探索，避免候选数量多的类别挤压升本等单动作类别。')
     parameters=effective.get('reward_parameters') or {}
-    floors=[(r,parameters.get('round%d_power_floor'%r,0)) for r in range(1,16)]
+    floors=[(r,parameters.get('round%d_power_floor'%r,0)) for r in range(1,TRAINING_ROUNDS+1)]
     coefficient=parameters.get('power_floor_penalty_coefficient',15)
     if coefficient and any(v for _,v in floors):
         add('power_floor','低战力惩罚','；'.join('第{}回合门槛 {:g}'.format(r,v) for r,v in floors if v > 0)+

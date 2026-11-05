@@ -54,6 +54,8 @@ the budget; the interval stays 300 seconds. `resume --current-code` applies this
 budget to the new copied runtime without rewriting older evaluation points.
 An explicit diagnostic `--episodes` is a separate, labelled experiment.
 
+New training and evaluation episodes end after round 16. The standard PPO reward weights for rounds 14–16 are each 0.46/3; rounds 1–13 keep their previous weights. A legacy 15-entry rule schedule keeps its own last-two total when extended. This affects new source snapshots.
+
 ## Locally installed display assets
 
 `asset_root` contains `unit_manifest.json` with a `units` mapping, its referenced

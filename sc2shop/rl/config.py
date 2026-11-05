@@ -29,7 +29,7 @@ DEFAULTS = dict(envs=1, rollout=128, updates=100, epochs=4, minibatch=128,
                 observation_encoding='structured-v2', value_coef=.5, max_grad_norm=.5,
                 training_matmul_precision='highest', parameter_schedules=None, eval_on_continuation=False)
 
-DEFAULTS.update({'freeze_end_turn': False, 'action_hygiene': True, 'early_score_weight': 0.0, 'round_score_weights': [0.2857142857142857, 0.272108843537415, 0.2585034013605442, 0.24489795918367346, 0.23129251700680273, 0.21768707482993196, 0.20408163265306123, 0.19047619047619047, 0.17687074829931973, 0.16326530612244897, 0.14965986394557823, 0.1360544217687075, 0.16326530612244897, 0.18140589569160998, 0.19047619047619047], 'protoss_t6_entry_bonus': 0.0, 'early_tavern_bonuses': [0.25, 0.25, 0.25], 'early_tavern_full_rounds': [6, 10, 12], 'early_tavern_fade_rounds': 4, 'freeze_purchase_commitment': True, 'power_scoring_v7': True, 'power_auras_v8': True})
+DEFAULTS.update({'freeze_end_turn': False, 'action_hygiene': True, 'early_score_weight': 0.0, 'round_score_weights': [0.2857142857142857, 0.272108843537415, 0.2585034013605442, 0.24489795918367346, 0.23129251700680273, 0.21768707482993196, 0.20408163265306123, 0.19047619047619047, 0.17687074829931973, 0.16326530612244897, 0.14965986394557823, 0.1360544217687075, 0.16326530612244897, 0.12396069538926681, 0.12396069538926681, 0.12396069538926681], 'protoss_t6_entry_bonus': 0.0, 'early_tavern_bonuses': [0.25, 0.25, 0.25], 'early_tavern_full_rounds': [6, 10, 12], 'early_tavern_fade_rounds': 4, 'freeze_purchase_commitment': True, 'power_scoring_v7': True, 'power_auras_v8': True})
 
 
 DEFAULTS.update(ppo_controls.DEFAULTS)
@@ -108,5 +108,5 @@ def code_hash():
 def implementation_files(root=None):
     root = Path(root) if root is not None else Path(__file__).resolve().parents[1]
     return (sorted(root.glob('*.py')) + sorted((root/'rl').rglob('*.py'))
-            + sorted((root/'native').rglob('*.py')) + sorted((root/'native/data').glob('*.json'))
+            + [root/'rounds.py'] + sorted((root/'native').rglob('*.py')) + sorted((root/'native/data').glob('*.json'))
             + sorted((root/'native').glob('*.so')) + sorted((root/'native').glob('*.pyd')))

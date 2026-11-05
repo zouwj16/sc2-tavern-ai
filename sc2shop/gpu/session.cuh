@@ -4,7 +4,7 @@
 namespace tavern {
 constexpr int ACTIONS=65, OBS_TEMPLATES=31, OBS_UNITS=1400;
 constexpr int OBS_FLOATS=16+PLAYER_COUNT+POSITION_COUNT+HERO_FIELDS+28+7*95+80;
-struct TrainingRules { const float* weights; float scale,floor[15],floor_coefficient; int turn_limit,freeze_end,shaping; uint64_t hero_mask; };
+struct TrainingRules { const float* weights; float scale,floor[TRAINING_ROUNDS],floor_coefficient; int turn_limit,freeze_end,shaping; uint64_t hero_mask; };
 __device__ int next_hero(World& w,const TrainingRules& rules){
  uint64_t mask=rules.hero_mask;
  static_assert(HERO_COUNT<=64,"Hero selection mask supports at most 64 heroes");
@@ -19,9 +19,9 @@ __device__ void training_mask(const Engine& e,bool* mask,const TrainingRules& ru
  if((rules.turn_limit&&w.turn_steps>=rules.turn_limit)||(rules.freeze_end&&w.player[P_FROZEN])){
   for(int a=0;a<ACTIONS;a++)mask[a]=a==0;return;
  }
- if(rules.freeze_end){bool goods=false;for(int s=1;s<=8;s++)goods|=w.shop[s]!=0;if(w.round==15||!goods)mask[3]=false;}
+ if(rules.freeze_end){bool goods=false;for(int s=1;s<=8;s++)goods|=w.shop[s]!=0;if(w.round==TRAINING_ROUNDS||!goods)mask[3]=false;}
 }
-__device__ float remaining_weight(const World& w,const TrainingRules& rules){float value=0;if(!w.done)for(int r=w.round;r<=15;r++)value+=rules.weights[r-1];return value;}
+__device__ float remaining_weight(const World& w,const TrainingRules& rules){float value=0;if(!w.done)for(int r=w.round;r<=TRAINING_ROUNDS;r++)value+=rules.weights[r-1];return value;}
 __device__ void initialize_episode(World& w,const StaticTables& t,uint64_t seed,uint64_t episode,int hero,int packs,int version){
  w.seed=seed;w.episode=episode;curand_init(seed,episode,0,&w.rng);
  w.round=1;w.steps=w.done=w.phase=w.next_shop_id=w.next_board_id=0;
@@ -36,7 +36,7 @@ __device__ void initialize_episode(World& w,const StaticTables& t,uint64_t seed,
  for(int i=0;i<15;i++)w.shop[i]=w.shop_ids[i]=0;
  for(int i=0;i<8;i++){w.board[i].present=w.board[i].template_id=0;w.retired[i].present=w.retired[i].template_id=0;}
  for(int i=0;i<4;i++)w.operations[i]=w.previous_operations[i]=0;
- for(int i=0;i<16;i++)w.round_scores[i]=0;
+ for(int i=0;i<=TRAINING_ROUNDS;i++)w.round_scores[i]=0;
  for(int id=0;id<TEMPLATE_COUNT;id++){w.remaining[id]=(packs&(1<<field(t,id,PACK)))?max(0,t.pool_copies[id]):0;w.narud_destroyed[id]=w.hero_purchased[id]=0;}
  for(int i=0;i<101;i++)w.upgrade_counts[i]=0;
  for(int id=0;id<31;id++)for(int r=0;r<CHOICE_ROWS;r++)w.choice_memory_affected[id][r]=w.choice_memory_boolean[id][r]=0;
