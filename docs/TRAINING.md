@@ -183,9 +183,9 @@ The scales are written to `router.json` in the output directory; copy them into
 
 ## Evaluation
 
-Every maintained PPO and distillation profile evaluates 64 games per hero in
-scope, including initial and closing evaluations: 4,032 for the current full
-roster, 64 for one specialist. The periodic interval remains 300 seconds.
+Initial, periodic and closing evaluations use the full roster budget of 4,032
+games. All-hero runs allocate 64 games to each hero. A specialist uses all
+4,032 games for its selected hero. The periodic interval is 300 seconds.
 Explicit smaller diagnostic budgets are not full production evaluations.
 
 ```bash

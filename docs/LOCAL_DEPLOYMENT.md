@@ -48,8 +48,7 @@ python scripts/start.py train --profile configs/training/student_finetune.json \
   --initialization runs/new-distill/best.pt --balanced-reward
 ```
 
-Every maintained profile uses 64 games per hero: 4,032 for the current 63-hero
-roster, 64 for one specialist. Initial, periodic and closing evaluations share
+Every maintained profile uses the full roster budget of 4,032 games. A full-roster run evaluates 64 games per hero. A single-hero run evaluates its one hero 4,032 times. Initial, periodic and closing evaluations share
 the budget; the interval stays 300 seconds. `resume --current-code` applies this
 budget to the new copied runtime without rewriting older evaluation points.
 An explicit diagnostic `--episodes` is a separate, labelled experiment.

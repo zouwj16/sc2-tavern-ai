@@ -26,7 +26,8 @@ def budget(config):
 
 
 def default_budget(profile):
-    return GAMES_PER_HERO * len(supported_names(profile))
+    # A specialist spends the entire roster budget on its selected hero.
+    return DEFAULT_BUDGET
 
 
 def digest(value):

@@ -37,7 +37,7 @@ def test_all_maintained_ppo_profiles_have_64_games_for_each_hero():
         assert profile['config']['eval_episodes'] == expected
         assert profile['config']['eval_full_episodes'] == expected
         assert profile['gpu']['evaluation_episodes'] == expected
-    assert default_budget({'hero': '斯旺'}) == 64
+    assert default_budget({'hero': '斯旺'}) == 4032
 
 
 def test_installed_assets_restore_chinese_names_icons_and_portraits(tmp_path, monkeypatch):

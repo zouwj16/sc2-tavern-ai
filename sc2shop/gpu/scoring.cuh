@@ -20,7 +20,9 @@ __device__ float extra_range(const Engine& e,const Card& card,const int* counts,
 __device__ float crowd_integral(float n){if(n<=60)return n;float x=n-60;return 60+.2f*x+24*(1-expf(-x/30));}
 __device__ float reward_value(const StaticTables& t,const ScoreScene& scene,int u){return t.reward_values[u]*(t.score_units[u*8+4]?scene.ground_coefficient:1.f)*scene.crowd[t.crowd_index[u]]*(u==U_SJHyperion?scene.hyperion:1.f);}
 __device__ float health_power(const StaticTables& t,const ScoreScene& scene,int slot,int u,float health,float value){
- health=fmaxf(0,health);float cap=t.score_parameters[1];if(cap>0)health=fminf(health,cap)+fmaxf(health-cap,0)*t.score_parameters[2];
+ health=fmaxf(0,health);
+ if(u==U_KerriganGhostLab)return (fminf(health,5000)+.5f*fmaxf(health-5000,0))*value/economic(t,u);
+ float cap=t.score_parameters[1];if(cap>0)health=fminf(health,cap)+fmaxf(health-cap,0)*t.score_parameters[2];
  return (1.5f*fminf(health,5000)+fmaxf(health-5000,0)+(u==U_KerriganChar&&slot==scene.queen_slot&&scene.queen_count?t.score_parameters[0]/scene.queen_count:0))*value/economic(t,u);
 }
 __device__ float projection(const Card& c,const ScoreScene& scene){return (c.flags&PROJECTION)?fmaxf(0,.05f+.1f*c.custom[25]+.15f*scene.projection_source):0;}

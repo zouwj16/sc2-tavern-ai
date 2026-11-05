@@ -153,6 +153,8 @@ def describe(config, protocol, live=None):
         auras.append('、'.join('{} +{:g}%'.format(names.get(unit, unit), value*100) for unit, value in protocol['unit_aura_coefficients'].items())+'；同类型只计一次，与卡牌增益相加')
     if 'kerrigan_health_threshold' in protocol:
         auras.append('凯瑞甘：前{:g}血 ×{:g}，超出部分 ×{:g}'.format(protocol['kerrigan_health_threshold'], protocol.get('kerrigan_low', 1.5), protocol.get('kerrigan_high', 1)))
+        if 'queen_low' in protocol:
+            auras.append('刀锋女王：前{:g}血 ×{:g}，超出部分 ×{:g}'.format(protocol['kerrigan_health_threshold'],protocol['queen_low'],protocol['queen_high']))
         health_parameters=desired.get('reward_parameters') or {}
         cap=health_parameters.get('kerrigan_health_soft_cap',0)
         if cap>0:

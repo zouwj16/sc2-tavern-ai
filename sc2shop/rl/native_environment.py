@@ -199,7 +199,7 @@ class NativeTrainingEnv(NativeEconomy):
         result['observation_encoding'] = self.observation_encoding
         result.update(version='native-heroes16-golden-v1', golden_upgrade_id=6, golden_per_card=.1,
                       golden_scope='live gold cards except identity 8; includes eggs and miners')
-        result.update(version='native-kerrigan-half-tavern-v1', kerrigan_health_threshold=5000, kerrigan_low=1.5, kerrigan_high=1., queen_fixed_power=25000)
+        result.update(version='native-kerrigan-half-tavern-v1', kerrigan_health_threshold=5000, kerrigan_low=1., kerrigan_high=.5, queen_low=1.5, queen_high=1., queen_fixed_power=25000)
         from ..native.hero24_rewards import protocol
         result['hero_reward_protocol'] = protocol()
         result.update(version='native-reward-rules-v8', battery_power_bonus=.20, ordinary_viking_power=150, ordinary_viking_observation_power=200, unit_reward_balance='unit-reward-only-v6', crowd_diminishing='ground-crowd-smooth60-v2',

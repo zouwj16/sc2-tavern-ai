@@ -5,9 +5,11 @@ from .scoring import context_for
 
 def health_power(health, queen=False, queen_bonus=15000., soft_cap=0., excess_coefficient=1.):
     health = max(0., float(health))
+    if not queen:
+        return min(health, 5000.) + 0.5 * max(health - 5000., 0.)
     if soft_cap>0:
         health = min(health, soft_cap) + max(health-soft_cap, 0.)*excess_coefficient
-    return 1.5 * min(health, 5000.) + max(health - 5000., 0.) + (queen_bonus if queen else 0.)
+    return 1.5 * min(health, 5000.) + max(health - 5000., 0.) + queen_bonus
 
 
 def present(card):

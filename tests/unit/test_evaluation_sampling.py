@@ -70,7 +70,7 @@ def test_fixed_hero_packs_and_final_partition():
     dev = draw(c, entropy='dev')
     final = draw(c, entropy='final', final=True)
     from sc2shop.rl.evaluation_sampling import DEFAULT_BUDGET
-    assert len(dev['cases']) == len(final['cases']) == 64
+    assert len(dev['cases']) == len(final['cases']) == DEFAULT_BUDGET
     assert all(x['hero'] == c['hero'] and x['packs'] == c['packs'] for x in dev['cases'])
     assert max(x['seed'] for x in dev['cases']) < min(x['seed'] for x in final['cases'])
 
