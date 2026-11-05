@@ -80,7 +80,7 @@ bool N5ReadNativeMask (int player,bool freezeEnd,int turnLimit) {
     slot=8;while(slot<14) { reserve+=BoolToInt(n5_templates[slot]!=0);slot+=1; }
     n4_mask[1]=!gv_阻止玩家刷新[player] && (gv_玩家免费刷新次数[player]>0 || gv_玩家的晶体矿数[player]>=gv_玩家主动刷新陈列商品需要晶体矿数[player]);
     n4_mask[2]=gv_本次升级酒馆等级可进行[player] && gv_玩家的酒馆等级[player]<6 && gv_玩家的晶体矿数[player]>=gv_玩家的升级费用[player];
-    n4_mask[3]=!freezeEnd || (gv_回合数!=15 && shop>0);
+    n4_mask[3]=!freezeEnd || (gv_回合数!=16 && shop>0);
     n4_mask[86]=N5HeroAvailable(player,hero);
     slot=1;
     while(slot<=7) {

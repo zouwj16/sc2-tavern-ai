@@ -1,4 +1,5 @@
 """One measured teacher denominator for a distillation run's entire history."""
+from sc2shop.rounds import final_round_value
 from collections import Counter
 import hashlib
 import json
@@ -12,7 +13,7 @@ from sc2shop.rl.monitoring import atomic_json
 def summary(result):
     episodes = result['episodes']
     return dict(objective=math.fsum(e['objective'] for e in episodes)/len(episodes),
-                final_power=math.fsum(e['rounds'].get(16, e['rounds'].get('16', e['rounds'].get(15, e['rounds'].get('15'))))
+                final_power=math.fsum(final_round_value(e['rounds'])
                                       for e in episodes)/len(episodes))
 
 

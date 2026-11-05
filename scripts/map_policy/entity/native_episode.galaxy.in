@@ -6,7 +6,7 @@ bool N5ReadNativeEpisode (int player) {
     int hero;
     int turnSteps=0;
     int choices;
-    // Native matches can continue beyond the training episode's round 15.
+    // Native matches can continue beyond the training episode's round 16.
     // Round is a normalized scalar, not a bounded embedding/table index.
     if(!N4VersionShopping(player) || round<1) {
         n4_adapterError="entity observation outside live shopping";return false;

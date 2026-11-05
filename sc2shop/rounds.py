@@ -4,6 +4,12 @@ from math import isfinite
 TRAINING_ROUNDS = 16
 
 
+def final_round_value(rounds):
+    """Read the terminal round from current or historical evaluation metrics."""
+    turn = max(map(int, rounds))
+    return rounds[turn] if turn in rounds else rounds[str(turn)]
+
+
 def spread_last_two(weights):
     """Preserve earlier rounds and divide the previous last two across three."""
     share = (weights[-2] + weights[-1]) / 3

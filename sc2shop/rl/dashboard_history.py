@@ -2,6 +2,7 @@
 
 Read-only telemetry: no model imports, checkpoint loads or training mutations.
 """
+from sc2shop.rounds import final_round_value
 import hashlib
 from collections import OrderedDict
 import json
@@ -679,7 +680,8 @@ class HistoryStore:
                 if row.get('suite')!='full' or row.get('status')!='complete' or not row.get('distillation_retention'):
                     continue
                 objective=row.get('statistics',{}).get('mean')
-                final=row.get('rounds',{}).get('15',{}).get('mean')
+                rounds = row.get('rounds', {})
+                final = final_round_value(rounds).get('mean') if rounds else None
                 if objective is None or final is None:continue
                 row['reference_retention']=dict(objective=objective/reference['objective'],
                                                 final_power=final/reference['final_power'])

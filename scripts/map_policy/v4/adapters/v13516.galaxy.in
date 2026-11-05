@@ -352,7 +352,7 @@ bool N4ReadSnapshot (int player) {
     if (n4_turnActions[player] >= 100 || (FREEZE_END && gv_陈列商品被锁定[player])) { return n4_snapshotValid; }
     if (!gv_阻止玩家刷新[player] && (gv_玩家免费刷新次数[player] > 0 || gv_玩家的晶体矿数[player] >= gv_玩家主动刷新陈列商品需要晶体矿数[player])) { n4_mask[1] = true; }
     if (gv_本次升级酒馆等级可进行[player] && gv_玩家的酒馆等级[player] < 6 && gv_玩家的晶体矿数[player] >= gv_玩家的升级费用[player]) { n4_mask[2] = true; }
-    n4_mask[3] = !FREEZE_END || (gv_回合数 != 15 && shop > 0);
+    n4_mask[3] = !FREEZE_END || (gv_回合数 != 16 && shop > 0);
     n4_mask[86] = n4_heroFeatures[0][0] > 0.0;
     slot = 1;
     while (slot <= 7) {

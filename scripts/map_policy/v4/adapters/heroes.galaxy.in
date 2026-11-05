@@ -78,7 +78,7 @@ bool N4HeroAvailable (int player) {
     int actual;
     int model;
     bool reserve=false;
-    if(hero==HERO("星港")) { return !N4StarportUsed(player) && gv_回合数<15; }
+    if(hero==HERO("星港")) { return !N4StarportUsed(player) && gv_回合数<16; }
     if(hero==HERO("斯旺")) { return N4AnyHeroTarget(player,13); }
     if(hero==HERO("蒙斯克")) {
         if(money<gv_蒙斯克技能费用[player][1]) { return false; }

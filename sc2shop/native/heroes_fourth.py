@@ -5,6 +5,7 @@ Overseer does not switch heroes. All other economy effects retain map rules.
 """
 import random
 
+from sc2shop.rounds import TRAINING_ROUNDS
 from .state import Card, ChoiceOption, Unit
 from .events import Event, EventKind, grant_units
 from .mechanics import adjacent, change_units, live_slots, spawn_callback
@@ -230,7 +231,7 @@ def available(env):
     if name == '星港':
         # The setting is consumed only at the next round start. Commit once;
         # repeated menus (including switching back and forth) add no outcome.
-        return not h['used'] and env.state.round < 15
+        return not h['used'] and env.state.round < TRAINING_ROUNDS
     if name == '干扰者':
         return h['disruptor_charges'] > 0 and bool(disruptor_reserves(env))
     if h['used']:

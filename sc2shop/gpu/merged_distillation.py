@@ -1,4 +1,5 @@
 """GPU-only specialist routing, four-teacher calibration and online distillation."""
+from sc2shop.rounds import final_round_value
 import hashlib
 import json
 import os
@@ -283,7 +284,7 @@ def run(runtime, config):
                     policy='argmax',card_pool='formal',completed_at=time.time(),evaluation_backend='cuda')
             if stage!='final':publish_evaluation(teacher_folder if who=='teacher' else folder,result)
             results[who]=dict(objective=float(np.mean([e['objective'] for e in episodes])),
-                final_power=float(np.mean([e['rounds'].get(16,e['rounds'].get('16',e['rounds'].get(15,e['rounds'].get('15')))) for e in episodes])),timing=timing)
+                final_power=float(np.mean([final_round_value(e['rounds']) for e in episodes])),timing=timing)
             if who=='teacher':teacher_reference=pin_teacher(folder,teacher_folder,config['teachers'],router.scales.cpu().tolist(),NAMES)
         router.locked=lock
         measured=comparison(results['student'],teacher_reference,count)
