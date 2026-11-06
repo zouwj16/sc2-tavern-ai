@@ -1,169 +1,156 @@
-# One-hour distillation architecture study (2026-11-07)
+# 一小时混合蒸馏：网络结构研究（2026-11-07）
 
-Status: experiments in progress. No architecture is approved from preliminary curves.
+## 结论
 
-## First-wave independent selection results
+**在本次固定的四通用老师、八专项老师组合下，优先增加网络深度。** 保持 token 宽度和 FFN 宽度均为 128，将原来的 2 层改为 4 层，是确认实验中平均保留率最高的方案。蒸馏预算仍为一小时，八专项保留率由 **96.48% 提高至 97.45%**，全英雄由 **98.57% 提高至 99.05%**。三层是成本更低的候选，八专项保留率为 **97.11%**。
 
-Same 4,032 cases, seed 2026110702; teacher objective 150,524.39. These rows use
-the final checkpoint, not the best development point. All four completed their
-one-hour stage (about 60.4 minutes including closing evaluation).
+四层的专项得分提升在三个新训练种子上均为正，两种不确定性估计的 95% 区间均高于零；全英雄的平均提升较小，区间仍跨零。四层相对三层的专项均值高 540，但同时考虑评估案例波动后，差值区间仍跨零，不能断言四层在所有后续训练中都会优于三层。
 
-| Structure | Overall retention | Eight-specialist retention | Other 55 heroes | Objective gain over original | Paired 95% CI for gain |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Original | 98.38% | 96.69% | 98.65% | — | — |
-| FiLM | 99.17% | 98.70% | 99.25% | +1,191 | +465 to +1,921 |
-| FFN 256 | 98.95% | 98.33% | 99.05% | +857 | +169 to +1,573 |
-| Three layers | 99.26% | 97.79% | 99.49% | +1,317 | +575 to +2,115 |
+这是固定训练时间下的质量改善：四层采样吞吐下降约 27%，本次 GPU 批量推理耗时增加约 45%。感染虫的保留率仅从 95.97% 到 96.04%，凯瑞甘从 94.34% 到 95.53%；仍有未解决的专项损失。
 
-Intervals use 2,000 paired bootstrap replicates stratified by hero. They measure
-evaluation-case uncertainty for these fixed checkpoints, **not** variation
-between independent training seeds, and are exploratory (multiple architectures
-were screened). New training seeds and a reserved evaluation seed remain necessary.
-FiLM's specialist gain is +3,233 (paired interval +807 to +5,609); the three-layer
-specialist gain is +1,767, with an interval crossing zero. On these cases Kerrigan
-remains weakest: 88.86% original, 91.74% FiLM, 92.80% wider FFN, 92.15% three layers.
-Infestor improves from 94.86% to 97.26% with FiLM or three layers.
+完成 12 种结构的探索实验，以及 4 个候选各 3 次新训练种子的确认实验，**合计 24 次一小时训练**，同时最多使用 4 张 RTX 5090，在用户给定的八小时研究预算内完成。所有训练正常完成；正式蒸馏默认配置、老师注册表和已批准学生模型均未更换。
 
-Warmed synchronized policy calls for a batch of 4,032 initial observations took
-2.78 ms original, 2.78 ms FiLM, 2.92 ms wider FFN and 3.44 ms three layers (100
-iterations each). These are one-GPU measurements on different physical 5090s,
-including the call/synchronization overhead, not a production-game latency claim.
+## 独立确认结果
 
-Independent evaluation of development-selected `best.pt` gives 98.61% original,
-99.14% FiLM, 98.89% wider FFN, and 99.36% three layers. This is reported separately
-from the final-checkpoint comparison to avoid selecting a different criterion
-for each architecture.
+以下是训练种子 1、2、3 的均值，使用最终 `final.pt`，不包含筛选结构用的训练种子 0。保留率定义为 **学生原始 objective 均值 / 同一批案例上的老师混合策略 objective 均值**。原始 objective、净综合 J、战力和胜率是不同指标。
 
-Second wave: hero-specific output heads; FiLM plus three layers; FFN 256 plus
-three layers; four layers. All remain one-hour runs from the original approved
-student, not continuations of the first wave.
+全英雄测试为 63 英雄 × 64 局，共 4,032 局，测试种子 `2026110703`，老师得分 150,523.61。另设八专项测试，8 英雄 × 504 局，共 4,032 局，测试种子 `2026110705`，老师得分 160,859.49。两个测试集案例不同，不能直接比较绝对得分。
 
-Additional prepared controls (not yet measured): independent per-hero FiLM tables,
-and FFN widening with random new incoming features and zero outgoing weights.
-The former removes sharing in the modulation generator while keeping the trunk
-shared. The latter avoids duplicated hidden-feature symmetry and preserves old
-weights verbatim; actual BF16 initialization equivalence still needs GPU checking.
-These are separate configurations; running arms keep their original conversion.
-The expanded local test selection passes 36 tests. Remote CPU Torch/JAX checks
-for the independent modulation tables and hero residual heads also pass.
+| 结构 | 全英雄得分 | 全英雄保留率 | 八专项得分 | 八专项保留率 | 其余 55 英雄保留率 |
+| --- | --- | --- | --- | --- | --- |
+| 原结构：2 层 | 148,370 | 98.57% | 155,195 | 96.48% | 98.64% |
+| 2 层 + FiLM | 148,572 | 98.70% | 155,629 | 96.75% | 98.83% |
+| 3 层 | 148,861 | 98.90% | 156,216 | 97.11% | 98.95% |
+| 4 层 | 149,092 | 99.05% | 156,757 | 97.45% | 99.13% |
 
-## Second-wave independent selection results
+终局战力保留率作为次要指标：全英雄依次为 98.69%、98.66%、98.86%、99.04%；八专项依次为 96.18%、96.44%、96.79%、96.94%。
 
-Same selection cases and teacher denominator; final checkpoints:
+### 各专项
 
-| Structure | Parameters | Overall retention | Eight-specialist retention | Other heroes | Warmed call, ms |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Hero output heads | 638,650 | 98.62% | 97.76% | 98.75% | 2.71 |
-| FiLM + three layers | 663,212 | 98.66% | 97.19% | 98.89% | 3.42 |
-| FFN 256 + three layers | 711,212 | 99.01% | 98.33% | 99.11% | 3.61 |
-| Four layers | 712,108 | 98.96% | 97.97% | 99.12% | 4.00 |
+每个模型在每个英雄上评估相同的 504 个案例，下表再对三个训练种子取均值。重复评估相同案例不视为新增独立案例。单英雄均值不代表每项改善均已达到统计显著。
 
-None improves the first-wave tradeoff on this selection set. Hero heads and
-FiLM + three layers have paired overall gain intervals crossing zero relative
-to the original. The latter is a useful negative result: combining two helpful
-changes did not automatically preserve their gains. Do not infer a universal
-architecture ranking from one training seed.
+| 英雄 | 原结构：2 层 | 2 层 + FiLM | 3 层 | 4 层 |
+| --- | --- | --- | --- | --- |
+| 凯瑞甘 | 94.34% | 94.46% | 95.65% | 95.53% |
+| 感染虫 | 95.97% | 95.74% | 96.39% | 96.04% |
+| 收割者 | 95.49% | 95.71% | 96.34% | 96.87% |
+| 斯旺 | 97.68% | 97.91% | 97.98% | 98.41% |
+| 母舰核心 | 96.68% | 96.75% | 97.08% | 97.67% |
+| 泰凯斯 | 97.80% | 98.93% | 98.77% | 99.26% |
+| 蒙斯克 | 98.78% | 98.79% | 98.24% | 99.20% |
+| 进化腔 | 95.88% | 96.54% | 97.03% | 97.31% |
 
-Third and final exploration wave: independent hero modulation tables with two
-or three layers; zero-output FFN widening; FiLM with zero-output FFN widening.
-After this wave, freeze the candidate set and use the remaining budget for
-training-seed replications and held-out confirmation. Additional specialist-only
-diagnostic evaluations retain 4,032 total games, giving 504 per specialist; they
-use a separate output location and do not replace the full-roster comparison.
+### 不确定性
 
-## Question and controlled comparison
+对每个训练种子配对比较相同测试案例。训练种子 t 区间使用 3 次重复、2 个自由度，条件于固定测试集；分层 bootstrap 使用 2,000 次重采样，同时配对抽样训练种子和按英雄分层的案例。仅有三个训练种子，尾部不确定性估计仍有限。这些区间没有进行多重比较校正。
 
-Can a student retain more of the eight-specialist / four-general-teacher mixture
-within the existing one-hour distillation stage? The study has an eight-hour
-research budget and uses four GPUs. Teacher identities, router scales, initial
-student provenance, game rules, replay, sampling weights, losses, and learning-rate
-schedule remain fixed across the first wave. Machine paths and hashes are in the
-private experiment receipts, not this public report.
+| 结构 | 评估范围 | 平均差 | 三个种子的配对差 | 训练种子 t 95% 区间 | 种子与案例分层 bootstrap 95% 区间 |
+| --- | --- | --- | --- | --- | --- |
+| 2 层 + FiLM | 全英雄 | +202 | +210, +592, -197 | [-778, +1,182] | [-500, +888] |
+| 2 层 + FiLM | 八专项 | +433 | +378, +282, +641 | [-29, +896] | [-228, +1,126] |
+| 3 层 | 全英雄 | +491 | +566, +802, +104 | [-391, +1,373] | [-187, +1,165] |
+| 3 层 | 八专项 | +1,021 | +1,192, +604, +1,268 | [+120, +1,923] | [+299, +1,779] |
+| 4 层 | 全英雄 | +722 | +290, +1,190, +686 | [-399, +1,843] | [-23, +1,426] |
+| 4 层 | 八专项 | +1,562 | +1,869, +1,234, +1,582 | [+772, +2,352] | [+825, +2,298] |
 
-The primary metric is student **raw objective / teacher raw objective**, using
-paired independent evaluation cases. Final-round power retention is secondary.
-Neither is win rate, and raw objective is not the net composite J used in the
-previous specialist PPO study. Report each specialist, all eight specialists
-together, the remaining 55 heroes, and all 63 supported heroes. Each evaluation
-uses 4,032 games (64 per hero), formal rules, and argmax policies.
+四层减三层：全英雄均值 +231，分层区间 [−439, +906]；八专项均值 +540，分层区间 [−115, +1,241]。因此四层作为本次保留率优先候选，三层作为较低成本候选；没有足够证据宣布两者存在稳定的全英雄优劣关系。
 
-The pipeline's one-hour budget starts after compilation and the initial teacher
-and student evaluation. It includes replay warmup, learning and periodic
-evaluation; closing evaluation may extend elapsed time slightly. Report this
-training-stage time separately from total launch-to-completion time.
+## 时间和计算代价
 
-## First wave
+下表取确认阶段三个训练种子的均值。不同结构在同一时间预算内完成的采样和更新数量不同，这正是此次比较的一部分。
 
-| Run suffix | Structure | Parameters |
-| --- | --- | ---: |
-| 20261107 | Original, token width 128, 2 layers, FFN 128 | 512,940 |
-| 20261107-2 | Hero-conditioned FiLM on both residual branches | 546,732 |
-| 20261107-3 | FFN widened to 256 | 578,732 |
-| 20261107-4 | Third residual relation layer | 612,524 |
+| 结构 | 参数量 | 预算内采样行/秒 | 采样行数 | 4032 批次推理中位数 ms | 训练阶段分钟 |
+| --- | --- | --- | --- | --- | --- |
+| 原结构：2 层 | 512,940 | 89,264 | 323.5M | 2.75 | 60.40 |
+| 2 层 + FiLM | 546,732 | 84,384 | 305.9M | 2.79 | 60.42 |
+| 3 层 | 612,524 | 74,735 | 271.1M | 3.36 | 60.45 |
+| 4 层 | 712,108 | 64,855 | 235.3M | 3.97 | 60.47 |
 
-All runs begin with the same approved student weights; new FiLM outputs and new
-layer residual outputs are zero-initialized. FFN widening duplicates incoming
-units and divides outgoing weights, with unequal divisions to permit symmetry
-breaking during optimization. Unit tests check functional preservation in FP32.
-BF16 execution is not bitwise invariant: the widened arm has a slightly different
-initial policy in GPU evaluation. This is a measured limitation, not evidence of
-learning before the first update. Equal configured seeds also do not guarantee
-identical stochastic training trajectories across architectures.
+三层参数量增加约 19%，采样吞吐下降约 16%，批量推理耗时增加约 22%；四层参数量增加约 39%，吞吐下降约 27%，推理耗时增加约 45%。推理使用固定初始观测、预热后同步执行 100 次，每次批量 4,032；表中是各次实验中位数的均值。GPU 在重复实验间轮换。测量包含调用及同步开销，不等于地图内单次决策延迟。
 
-These are hypotheses informed by [FiLM](https://arxiv.org/abs/1709.07871) and
-[Net2Net](https://arxiv.org/abs/1511.05641); those papers do not establish gains in
-this game. Existing Torch/JAX FiLM, layer and FFN support is reused. Conversion is
-performed before sealing a launch, with source/target checksums and architecture
-receipts. Existing runtimes and checkpoints are not modified.
+现有管线的一小时计时从编译及初始老师/学生评估之后开始，包含 replay 预热、学习和周期评估。截止后保存与收尾评估使训练阶段实际为 **60.38–60.50 分钟**；确认实验从启动到完成平均约 **63 分钟**。24 次训练阶段合计 24.17 GPU 小时，另有编译和独立评估开销。若要求从进程启动到退出严格不超过 60 分钟，需要另设启动总时限，此次没有改变计时协议。
 
-## Validation plan
+采样行/秒取 checkpoint 的 `steps / training_seconds`；`steps` 计学习循环新增采样行，分母包含预热、评估等开销。它不是有效决策数或梯度更新数。
 
-Use seed 2026110702 for independent selection, and reserve seed 2026110703 for
-confirmation. The maintained checkpoint evaluator supports `--teacher-mixture`
-to evaluate the run's frozen, checksum-verified teachers on the same cases as
-students. Teacher identity comes from the run, never the current registry.
-Compare final checkpoints first; development-selected best checkpoints are
-reported separately. Promising structures need another training seed before a
-recommendation. Throughput and inference time accompany quality, since a larger
-network performs fewer updates in a fixed hour.
+## 结构修改与控制变量
 
-Implementation checks so far: 20 expansion/launch tests passed; 8 focused
-expansion/teacher-evaluation tests passed after adding the paired teacher entry.
-GPU teacher-mixture evaluation and final results remain pending.
+原学生为 token width 128、2 层关系/注意力模块、FFN 128 的 entity 策略。加深时保留旧权重，新层注意力输出投影及 FFN 输出权重、偏置置零，使新残差层初始为恒等映射。新实验只继承权重，重新建立优化器和采样状态，没有续训之前的一小时结果。三层、四层及 FiLM 在同一训练种子的初始 GPU 评估上与原模型一致。
 
-## Additional candidate and checks
+FiLM 对残差分支做英雄条件化缩放和平移，新输出初始为零。独立英雄 FiLM 表、英雄专属残差输出头用于测试参数共享干扰；FFN 扩宽用于测试容量是否主要受前馈层限制。所有新增分支均核验了训练后权重发生变化。
 
-A hero-specific residual readout is prepared for a later wave: each hero has
-separate zero-initialized kind-logit weights and local-candidate output weights,
-while retaining the shared trunk and original heads. This tests whether output
-parameter interference is a bottleneck without replicating the attention trunk.
-Hero-vocabulary expansion also expands these residual tables. A test verifies
-that changing one hero's residual tables does not change another hero's outputs.
-The motivation is selective sharing rather than indiscriminate replication:
-[context-based representations](https://arxiv.org/abs/2102.06177) and
-[soft modularization](https://arxiv.org/abs/2003.13661) investigate this question
-in multi-task reinforcement learning. The residual hero heads here are a simpler
-project-specific experiment, not an implementation of either paper. The
-[policy distillation paper](https://arxiv.org/abs/1511.06295) establishes the
-multi-teacher consolidation setting; it does not predict this experiment's
-retention under a fixed wall-clock budget.
+24 次实验的 12 个老师 SHA-256、路由比例及 23 个公共配置字段逐项核对一致，包括游戏环境、采样、replay、损失和学习率。公共配置：batch 8192、rollout 32、minibatch 2048、learning passes 4、FIFO replay 524288、warmup 16、decisions-only、专项采样乘数 2、稀疏 router chunk 512；学习率按一小时从 `2e-4` 指数衰减到 `5e-6`，hard weight 0.25、value weight 0.5。没有新增 reference-policy KL 约束。
 
-29 focused local tests passed. Torch/JAX output and gradient comparisons for the
-new heads and the existing entity variants passed on the remote CPU backend;
-local Windows lacks JAX. The remote CPU run emitted a CUDA plugin warning because
-GPUs were explicitly hidden; both assertions suites completed successfully.
-A GPU execution check is still required before interpreting this candidate.
+确认阶段 12 次训练均来自源代码提交 `393083412761ef4fbd4a981f999ede0f0db73b89`，候选在确认测试前冻结。各结构共享初始学生来源和老师权重；相同训练种子不保证不同网络产生完全相同的采样轨迹。
 
-## Historical context (not a controlled architecture comparison)
+## 探索阶段与负面结果
 
-| Historical run | Teacher count | Teacher objective | Student objective | Retention |
-| --- | ---: | ---: | ---: | ---: |
-| 20261103 | 4 general | 144,714 | 143,520 | 99.17% |
-| 20261105 | 4 general + 6 specialist | 150,090 | 148,277 | 98.79% |
+以下均为训练种子 0、最终 checkpoint，只用于结构筛选，不并入三次重复均值。全英雄选择测试种子 `2026110702`、4,032 局、老师得分 150,524.39；专项选择测试种子 `2026110706`、4,032 局、老师得分 160,030.97。
 
-The stronger mixture raises the denominator; lower retention here coincides
-with higher absolute student quality. These historical runs differ in mixture,
-sampling and potentially other protocol details, so they do not isolate the
-causal effect of specialist count. The new eight-specialist baseline has teacher
-objective 150,754 on its initial 4,032 cases; all four first-wave arms reproduce
-that same teacher result and pin identical teacher hashes.
+| 结构 | 全英雄保留率 | 八专项保留率 |
+| --- | --- | --- |
+| baseline | 98.38% | 96.80% |
+| film | 99.17% | 97.25% |
+| ffn256 | 98.95% | 97.39% |
+| depth3 | 99.26% | 97.81% |
+| heroheads | 98.62% | 97.01% |
+| film_depth3 | 98.66% | 97.84% |
+| ffn256_depth3 | 99.01% | 97.74% |
+| depth4 | 98.96% | 97.94% |
+| filmtable | 98.87% | 97.02% |
+| filmtable_depth3 | 99.08% | 97.75% |
+| ffn256_zero | 98.85% | 97.46% |
+| film_ffn256_zero | 98.97% | 97.14% |
+
+名称说明：`heroheads` 为英雄残差输出头；`filmtable` 为独立英雄调制表；`ffn256` 复制隐藏单元并拆分输出权重；`ffn256_zero` 保持旧单元不动，新单元采用随机输入、零输出权重。`depth3`、`depth4` 分别为三层和四层；其余名称为对应组合。
+
+初次全英雄测试中的专项切片只有 512 局，FiLM 在该切片上看起来很强；扩大到独立的 4,032 局专项测试后优势减小，三个新训练种子也没有确认其明显优势。不能只凭最好的单条曲线选择结构。FiLM 与加深没有稳定叠加收益；扩宽 FFN、增加专属输出头均未显示出优于单纯加深的证据。
+
+复制 FFN 单元并拆分输出权重在 FP32 中保持函数，但 BF16 实际初始策略存在差异：该实验初始评估为 147,492.69，原结构为 146,927.36。因而又测试了旧单元不动、新单元随机输入且输出为零的扩宽方式；后者在初始 GPU 评估上与原学生一致。该限制不隐去，也不把初始差异解释成训练收益。
+
+另评估过第一波开发集最佳 `best.pt`：全英雄保留率分别为原结构 98.61%、FiLM 99.14%、FFN 256 98.89%、三层 99.36%。这是单独的探索结果，未替代最终 checkpoint 的主比较。准备过但未运行的 `film_heroheads` 配置不计入 12 种已测结构。
+
+## 使用和复现
+
+保留率优先配置：[四层配置](../../configs/training/experiments/distill_arch_depth4.json)。较低成本配置：[三层配置](../../configs/training/experiments/distill_arch_depth3.json)。二者均只增加层数，宽度仍为 128。
+
+```powershell
+python scripts/start.py distill --name <new-run> --distill-config configs/training/experiments/distill_arch_depth4.json --hours 1 --gpus <idle-gpu>
+```
+
+此命令用于之后的新实验，会读取当前私有本地注册表。精确复现本研究必须使用留存的 12 个老师、初始学生及冻结路由/环境配置，不能换老师后直接与本表比较。
+
+| 结构 | 训练种子 | 运行名 | GPU |
+| --- | --- | --- | --- |
+| baseline | 1 | mixed-distill-20261107-13 | 1 |
+| film | 1 | mixed-distill-20261107-14 | 2 |
+| depth3 | 1 | mixed-distill-20261107-15 | 3 |
+| depth4 | 1 | mixed-distill-20261107-16 | 0 |
+| baseline | 2 | mixed-distill-20261107-17 | 2 |
+| film | 2 | mixed-distill-20261107-18 | 3 |
+| depth3 | 2 | mixed-distill-20261107-19 | 0 |
+| depth4 | 2 | mixed-distill-20261107-20 | 1 |
+| baseline | 3 | mixed-distill-20261107-21 | 3 |
+| film | 3 | mixed-distill-20261107-22 | 0 |
+| depth3 | 3 | mixed-distill-20261107-23 | 1 |
+| depth4 | 3 | mixed-distill-20261107-24 | 2 |
+
+对应配置为 `configs/training/experiments/distill_arch_{baseline,film,depth3,depth4}_seed{1,2,3}.json`。探索运行依次为无后缀原结构、`-2` FiLM、`-3` FFN 256、`-4` 三层、`-5` 英雄输出头、`-6` FiLM 三层、`-7` FFN 三层、`-8` 四层、`-9` 独立 FiLM 表、`-10` 独立表三层、`-11` 零输出 FFN、`-12` FiLM 零输出 FFN。
+
+所有评估走已有 `scripts/evaluate.py checkpoint` 入口。新增 `--teacher-mixture` 从运行冻结配置读取并校验老师；`--hero` 指定独立诊断子集且必须指定输出目录；`--benchmark-iterations` 做同步预热推理测量。评估写入独立目录，不改训练曲线，没有另写展示 UI。
+
+私有数据根目录下 `experiments/distill-architecture-20261107` 保留逐局结果、配对分析数组、输入模型副本和审核记录。本地忽略入库目录 `.local/experiments/distill-architecture-20261107` 保留计划、汇总及分析脚本：
+
+- [全英雄三种子结果](../../.local/experiments/distill-architecture-20261107/confirmation/replication-comparison.json)与[八专项三种子结果](../../.local/experiments/distill-architecture-20261107/confirmation-specialists/replication-comparison.json)。
+- [最终核对记录](../../.local/experiments/distill-architecture-20261107/final-validation.json)、[checkpoint 审核](../../.local/experiments/distill-architecture-20261107/run-audit.json)、[完整运行计划](../../.local/experiments/distill-architecture-20261107/plan.json)。
+- [输入清单](../../.local/experiments/distill-architecture-20261107/inputs/manifest.json)：13 个输入模型的私有副本，合计 2.64 GB，均校验 SHA-256。
+- `replicates_remote.py <confirmation-root> 1,2,3` 重算配对统计；`report_tables.py` 从 JSON 生成表格；`validate_final.py` 核对 24 次运行及公共条件。
+
+这些模型、数据和本地部署信息不公开发布。本研究没有更换正式学生，也没有启动后续训练。
+
+## 验证与适用边界
+
+36 项针对性的扩展、英雄范围、老师混合评估和蒸馏测试通过；英雄输出头与独立 FiLM 表的 Torch/JAX 输出和梯度一致性检查通过。Windows 本地没有 JAX，一致性测试在远端 CPU 后端执行，隐藏 GPU 时出现 CUDA 插件提示但断言通过。全部 24 次 GPU 训练及相应独立评估完成，最终 checkpoint 参数量、老师哈希及公共配置核对通过。此处没有声称完成地图编辑器编译或游戏内推理验证。
+
+历史上四通用老师的保留率约 99.17%，四通用加六专项约 98.79%，同时学生绝对得分从约 143,520 升到 148,277。老师更强会提高保留率分母；历史实验还存在采样与协议差异，不能据此单独证明老师数量的因果影响。本研究固定当前八专项组合，只检验结构调整，没有证明网络能随老师数量增加而维持固定保留率。
+
+结构动机参考 [FiLM](https://arxiv.org/abs/1709.07871)、[Net2Net](https://arxiv.org/abs/1511.05641)、[Policy Distillation](https://arxiv.org/abs/1511.06295)、[多任务上下文表示](https://arxiv.org/abs/2102.06177)和[Soft Modularization](https://arxiv.org/abs/2003.13661)。英雄残差头是本项目的简化实验；这些论文不构成本游戏收益的证据，数值结论均来自上述实测。
