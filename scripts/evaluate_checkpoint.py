@@ -10,6 +10,7 @@ never to a run's dashboard curve, so a running job is not affected.
     python scripts/evaluate.py checkpoint --root . --checkpoint models/student.pt --output runs/eval-student
 """
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -30,6 +31,21 @@ def run_profile(run):
     return evaluation_profile(environment, run)
 
 
+def teacher_config(run):
+    """Read and verify the run's frozen mixture, never the current registry."""
+    config = json.loads((run/'gpu_config.json').read_text('utf8'))
+    teachers = config.get('teachers', [])
+    scales = config.get('router_scales', [])
+    if not teachers or len(scales) != 4 or len(teachers) < 4:
+        raise ValueError('Teacher-mixture evaluation requires a frozen four-base-teacher distillation run')
+    for entry in teachers:
+        path = Path(entry['checkpoint'])
+        expected = entry.get('sha256')
+        if not expected or hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+            raise ValueError(f'Teacher checksum missing or changed: {path}')
+    return config
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--root', type=Path, required=True, help='data root holding resource locks and caches')
@@ -38,16 +54,25 @@ def main():
                    help='repository-relative environment config, used when --run is omitted')
     p.add_argument('--checkpoint', action='append',
                    help='checkpoint path, or a file name inside --run (default best.pt; repeatable)')
+    p.add_argument('--teacher-mixture', action='store_true',
+                   help='also evaluate the run\'s checksum-verified frozen teacher mixture on the same cases')
     p.add_argument('--episodes', type=int, help='default: 64 games for each evaluated hero')
     p.add_argument('--seed', type=int, default=1)
     p.add_argument('--gpu', type=int, help='idle GPU index; default selects one')
     p.add_argument('--output', type=Path)
     a = p.parse_args()
+    if a.teacher_mixture and a.run is None:
+        p.error('--teacher-mixture requires --run')
     if a.run is None and not a.checkpoint:
         p.error('give --run and/or --checkpoint')
     checkpoints = [Path(c) if a.run is None or Path(c).is_absolute() else a.run/c for c in (a.checkpoint or ['best.pt'])]
     for path in checkpoints:
         if not path.is_file(): raise FileNotFoundError(path)
+    if len({path.stem for path in checkpoints}) != len(checkpoints):
+        p.error('checkpoint file stems must be unique within one output directory')
+    if a.teacher_mixture and any(path.stem == 'teacher' for path in checkpoints):
+        p.error('teacher is reserved as an output name with --teacher-mixture')
+    a.mixture_config = teacher_config(a.run) if a.teacher_mixture else None
     if a.output is None:
         if a.run is None: p.error('--output is required without --run')
         a.output = a.run/'checkpoint_evaluations'/f'{"-".join(c.stem for c in checkpoints)}-seed{a.seed}'
@@ -116,6 +141,30 @@ def evaluate(a, profile, checkpoints):
         atomic_json(a.output/'summary.json', summary)
         print(json.dumps(dict(name=path.stem, **summary[path.stem])), flush=True)
         del predict, learner
+    if getattr(a, 'mixture_config', None):
+        from sc2shop.gpu.merged_distillation import Router
+        from sc2shop.gpu.distillation_router import SparseRouter
+        config = a.mixture_config
+        # The mixture uses the environment descriptors, not a student's optional table.
+        device.tables['policy_descriptors'].copy_(descriptors)
+        started = time.perf_counter()
+        router = Router(device, config['teachers'], config['router_scales'])
+        if config.get('router_backend') == 'sparse':
+            router = SparseRouter(router, config.get('router_chunk', 512))
+        router.reset(a.episodes)
+        episodes, timing = evaluator.run(cases, router)
+        result = evaluation_result(episodes, strict=True, suite='full', policy='argmax', card_pool='formal',
+            evaluation_role='teacher-mixture', evaluation_backend='cuda',
+            evaluation_scoring_protocol=profile['evaluation_scoring_protocol'],
+            live_rules_revision=profile['live_rules_effective']['revision'])
+        result['teacher_mixture'] = {key: config.get(key) for key in
+                                    ('teachers', 'router_scales', 'router_backend', 'router_chunk')}
+        atomic_json(a.output/'teacher.json', result)
+        summary['teacher'] = dict(objective=result['statistics']['mean'],
+            final_power=result['rounds']['16']['mean'], seconds=time.perf_counter()-started,
+            timing=timing, n=len(episodes), teacher_mixture=result['teacher_mixture'])
+        atomic_json(a.output/'summary.json', summary)
+        print(json.dumps(dict(name='teacher', **summary['teacher'])), flush=True)
 
 
 if __name__ == '__main__': main()

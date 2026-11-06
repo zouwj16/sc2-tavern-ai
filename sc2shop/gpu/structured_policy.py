@@ -168,6 +168,16 @@ class EntityPolicy(nn.Module):
         nn.init.zeros_(self.hero_memory_projection.weight)
         nn.init.zeros_(self.hero_memory_projection.bias)
 
+    def add_hero_heads(self):
+        """Separate zero-initialized residual readouts for each hero."""
+        if not hasattr(self,'kind_embedding'):
+            raise ValueError('Hero heads require the typed local action head')
+        d=self.kind_head.in_features;k=self.kind_head.out_features
+        h=self.local_head[2].in_features
+        self.hero_kind=nn.Embedding(self.hero.num_embeddings,k*(d+1))
+        self.hero_local=nn.Embedding(self.hero.num_embeddings,h)
+        nn.init.zeros_(self.hero_kind.weight);nn.init.zeros_(self.hero_local.weight)
+
     def forward(self, features, templates, units, mask):
         memory_templates=templates
         b = len(features); g = self.global_features; d = self.shop.out_features
@@ -283,7 +293,11 @@ class EntityPolicy(nn.Module):
             else:
                 kind=self.kind_embedding(torch.tensor(kinds,device=x.device))
                 inputs=torch.cat((context[:,None].expand(-1,65,-1),x[:,rows],x[:,:1].expand(-1,65,-1),kind[None].expand(b,-1,-1)),-1)
-                logits=self.local_head(inputs).squeeze(-1).masked_fill(~mask,-1e9)
+                hidden=self.local_head[1](self.local_head[0](inputs))
+                logits=self.local_head[2](hidden).squeeze(-1)
+                if hasattr(self,'hero_local'):
+                    logits=logits+(hidden*self.hero_local(hero)[:,None]).sum(-1)
+                logits=logits.masked_fill(~mask,-1e9)
             norms=[];maxima=[];legal=[];numbers=[]
             for k in range(self.kind_head.out_features):
                 indices=[i for i,v in enumerate(kinds) if v==k]
@@ -291,7 +305,11 @@ class EntityPolicy(nn.Module):
                 legal.append(mask[:,indices].any(-1));numbers.append(mask[:,indices].sum(-1).clamp_min(1))
             norm=torch.stack(norms,-1);maximum=torch.stack(maxima,-1);valid=torch.stack(legal,-1)
             evidence=self.kind_evidence[0]*maximum+self.kind_evidence[1]*(norm-torch.stack(numbers,-1).log())
-            kp=torch.log_softmax((self.kind_head(context)+torch.where(valid,evidence,0)).masked_fill(~valid,-1e9),-1)
+            kind_logits=self.kind_head(context)
+            if hasattr(self,'hero_kind'):
+                delta=self.hero_kind(hero).reshape(b,self.kind_head.out_features,d+1)
+                kind_logits=kind_logits+(delta[:,:,:d]*context[:,None]).sum(-1)+delta[:,:,d]
+            kp=torch.log_softmax((kind_logits+torch.where(valid,evidence,0)).masked_fill(~valid,-1e9),-1)
             critic_input=(torch.cat((features,context.detach()),-1)
                           if isinstance(self.critic,nn.Sequential) else context)
             return (logits-norm[:,kinds]+kp[:,kinds]).masked_fill(~mask,-1e9),self.critic(critic_input).squeeze(-1)
@@ -332,6 +350,7 @@ def make_policy(features, unit_count, width=648, network='mlp', token_width=64, 
                 model.local_head[0]=nn.Linear(3*token_width+16,local_head_width)
                 model.local_head[2]=nn.Linear(local_head_width,1)
                 nn.init.orthogonal_(model.local_head[2].weight,.01);nn.init.zeros_(model.local_head[2].bias)
+        if '-heroheads-' in network:model.add_hero_heads()
         return model
     if ffn_width is not None or local_head_width is not None:
         raise ValueError('Intermediate widths require an entity policy')
@@ -497,7 +516,10 @@ def forward(params, features, templates, units, mask, embed, detach_critic=False
             kind=params['kind_embedding.weight'][jnp.array(kinds)]
             projected=projected+source[:,jnp.array(rows)]+global_source
             projected=projected+(kind.astype(jnp.bfloat16)@weight[:,3*d:].T)[None]+params['local_head.0.bias']
-            logits=linear(jax.nn.gelu(projected),'local_head.2').astype(jnp.float32).squeeze(-1)
+            hidden=jax.nn.gelu(projected)
+            logits=linear(hidden,'local_head.2').astype(jnp.float32).squeeze(-1)
+            if 'hero_local.weight' in params:
+                logits=logits+(hidden.astype(jnp.float32)*params['hero_local.weight'][hero,None]).sum(-1)
         logits=jnp.where(mask,logits,-1e9);norms=[];maxima=[];legal=[];numbers=[]
         for k in range(params['kind_head.bias'].shape[0]):
             indices=jnp.array([i for i,v in enumerate(kinds) if v==k])
@@ -505,7 +527,11 @@ def forward(params, features, templates, units, mask, embed, detach_critic=False
             legal.append(mask[:,indices].any(-1));numbers.append(jnp.maximum(mask[:,indices].sum(-1),1))
         normalization=jnp.stack(norms,-1);maximum=jnp.stack(maxima,-1);valid=jnp.stack(legal,-1)
         evidence=params['kind_evidence'][0]*maximum+params['kind_evidence'][1]*(normalization-jnp.log(jnp.stack(numbers,-1)))
-        kp=jax.nn.log_softmax(jnp.where(valid,linear(context,'kind_head').astype(jnp.float32)+jnp.where(valid,evidence,0),-1e9),-1)
+        kind_logits=linear(context,'kind_head').astype(jnp.float32)
+        if 'hero_kind.weight' in params:
+            delta=params['hero_kind.weight'][hero].reshape(b,params['kind_head.bias'].shape[0],d+1)
+            kind_logits=kind_logits+(delta[:,:,:d]*context.astype(jnp.float32)[:,None]).sum(-1)+delta[:,:,d]
+        kp=jax.nn.log_softmax(jnp.where(valid,kind_logits+jnp.where(valid,evidence,0),-1e9),-1)
         if 'critic.0.weight' in params:
             critic_context=jnp.concatenate((features,jax.lax.stop_gradient(context)),-1)
             value=linear(jnp.tanh(linear(jnp.tanh(linear(critic_context,'critic.0')),'critic.2')),'critic.4')

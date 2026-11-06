@@ -21,7 +21,7 @@ def source_and_inputs():
     units=torch.randint(0,3,(4,7*244+20));mask=torch.ones(4,65,dtype=torch.bool)
     return model,dict(model=model.state_dict(),architecture=architecture),(features,templates,units,mask)
 
-@pytest.mark.parametrize('options',[{'hero_film':True},{'ffn_width':256},{'layers':3},
+@pytest.mark.parametrize('options',[{'hero_film':True},{'hero_heads':True},{'ffn_width':256},{'layers':3},
                                    {'hero_film':True,'ffn_width':256,'layers':3}])
 def test_expansion_preserves_initial_outputs_and_source(options):
     base,saved,inputs=source_and_inputs();original={k:v.clone() for k,v in saved['model'].items()}
@@ -36,7 +36,39 @@ def test_expansion_preserves_initial_outputs_and_source(options):
         logits,value=new(*inputs);(logits[:,0].mean()+value.square().mean()).backward()
         assert new.film.weight.grad.abs().sum()>0
 
+
+def test_hero_head_changes_are_isolated_and_trainable():
+    base,saved,inputs=source_and_inputs()
+    expanded,_=expand(saved,hero_heads=True)
+    new=build(expanded['architecture']);new.load_state_dict(expanded['model'])
+    logits,_=new(*inputs);(logits*torch.arange(65)).mean().backward()
+    for head in (new.hero_kind,new.hero_local):
+        assert head.weight.grad[[1,20,37,63]].abs().sum()>0
+        assert head.weight.grad[2].abs().sum()==0
+    with torch.no_grad():
+        new.hero_kind.weight[1].normal_(0,.1)
+        new.hero_local.weight[1].normal_(0,.1)
+        expected,_=base(*inputs);actual,_=new(*inputs)
+        torch.testing.assert_close(actual[1:],expected[1:])
+        assert not torch.allclose(actual[0],expected[0])
+
 def test_shrinking_is_rejected():
     _,saved,_=source_and_inputs()
     with pytest.raises(ValueError):expand(saved,ffn_width=64)
     with pytest.raises(ValueError):expand(saved,layers=1)
+
+
+def test_new_hero_slot_expands_residual_heads():
+    from sc2shop.gpu.hero_scope import prepare_hero_slots,validate_model_scope
+    _,saved,_=source_and_inputs()
+    expanded,_=expand(saved,hero_heads=True)
+    for key in ('hero.weight','hero_kind.weight','hero_local.weight'):
+        expanded['model'][key]=expanded['model'][key][:64]
+    expanded['architecture']['hero_count']=63
+    migrated,receipt=prepare_hero_slots(expanded)
+    validate_model_scope(migrated['model'],{})
+    assert receipt is not None
+    for key in ('hero.weight','hero_kind.weight','hero_local.weight'):
+        assert migrated['model'][key].shape[0]==65
+        assert migrated['model'][key][-1].abs().sum()==0
+        torch.testing.assert_close(migrated['model'][key][:-1],expanded['model'][key])

@@ -92,6 +92,31 @@ def test_hero_film_starts_as_base_and_matches_jax():
         assert np.linalg.norm(np.asarray(gradient['film.weight']))>0
 
 
+def test_hero_heads_match_jax_and_receive_isolated_gradients():
+    import jax
+    import jax.numpy as jnp
+    from sc2shop.gpu.structured_policy import EntityPolicy
+    from sc2shop.gpu.jax_training import forward
+    torch.manual_seed(37);torch.set_num_threads(2)
+    model=EntityPolicy(1300,100,128,32,2,True,True)
+    model.add_hero_heads()
+    features=torch.rand(4,1300)*.3
+    features[:,1]=torch.log1p(torch.tensor([3.,17.,30.,48.]))*.2
+    templates=torch.randint(0,150,(4,31));units=torch.randint(0,100,(4,28));mask=torch.rand(4,65)>.3
+    with torch.no_grad():
+        model.hero_kind.weight.normal_(0,.1);model.hero_local.weight.normal_(0,.1)
+        reference=model(features,templates,units,mask)
+    params={k:jnp.array(v.detach().numpy()) for k,v in model.state_dict().items()}
+    obs=tuple(jnp.array(x.numpy()) for x in (features,templates,units,mask))
+    actual=jax.jit(forward)(params,*obs);legal=mask.numpy()
+    np.testing.assert_allclose(np.asarray(actual[0])[legal],reference[0].numpy()[legal],atol=.03,rtol=.03)
+    np.testing.assert_allclose(np.asarray(actual[1]),reference[1].numpy(),atol=.02,rtol=.03)
+    gradient=jax.jit(jax.grad(lambda p:jnp.where(obs[3],forward(p,*obs)[0]*jnp.arange(65),0).mean()))(params)
+    for key in ('hero_kind.weight','hero_local.weight'):
+        assert np.linalg.norm(np.asarray(gradient[key])[[3,17,30,48]])>0
+        np.testing.assert_array_equal(np.asarray(gradient[key])[2],0)
+
+
 def test_detached_critic_preserves_outputs_and_policy_gradients():
     import jax
     import jax.numpy as jnp
