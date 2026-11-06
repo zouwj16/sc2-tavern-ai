@@ -46,6 +46,13 @@ def teacher_config(run):
     return config
 
 
+def print_summary(name, result):
+    compact = {key: value for key, value in result.items() if key not in ('heroes', 'teacher_mixture')}
+    if 'heroes' in result: compact['hero_count'] = len(result['heroes'])
+    if 'teacher_mixture' in result: compact['teacher_count'] = len(result['teacher_mixture']['teachers'])
+    print(json.dumps(dict(name=name, **compact)), flush=True)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--root', type=Path, required=True, help='data root holding resource locks and caches')
@@ -168,7 +175,7 @@ def evaluate(a, profile, checkpoints):
                 mean_ms=float(np.mean(elapsed)),median_ms=float(np.median(elapsed)),
                 p95_ms=float(np.quantile(elapsed,.95)))
         atomic_json(a.output/'summary.json', summary)
-        print(json.dumps(dict(name=path.stem, **summary[path.stem])), flush=True)
+        print_summary(path.stem, summary[path.stem])
         del predict, learner
     if getattr(a, 'mixture_config', None):
         from sc2shop.gpu.merged_distillation import Router
@@ -194,7 +201,7 @@ def evaluate(a, profile, checkpoints):
             final_power=result['rounds']['16']['mean'], seconds=time.perf_counter()-started,
             timing=timing, n=len(episodes), heroes=result['evaluation_heroes'],teacher_mixture=result['teacher_mixture'])
         atomic_json(a.output/'summary.json', summary)
-        print(json.dumps(dict(name='teacher', **summary['teacher'])), flush=True)
+        print_summary('teacher', summary['teacher'])
 
 
 if __name__ == '__main__': main()
