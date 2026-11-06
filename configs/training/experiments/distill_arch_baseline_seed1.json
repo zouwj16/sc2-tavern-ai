@@ -1,0 +1,71 @@
+{
+  "backend": "cuda-jax-distillation",
+  "teachers": [
+    {
+      "name": "T",
+      "hero": "",
+      "checkpoint": "models/teachers/T.pt"
+    },
+    {
+      "name": "P",
+      "hero": "",
+      "checkpoint": "models/teachers/P.pt"
+    },
+    {
+      "name": "Z",
+      "hero": "",
+      "checkpoint": "models/teachers/Z.pt"
+    },
+    {
+      "name": "N",
+      "hero": "",
+      "checkpoint": "models/teachers/N.pt"
+    }
+  ],
+  "student": "models/student.pt",
+  "environment": "configs/training/distill_environment.json",
+  "router_scales": [
+    1.0,
+    0.9279302358627319,
+    0.8619168400764465,
+    0.9533090591430664
+  ],
+  "router_target": [
+    0.3,
+    0.3,
+    0.3,
+    0.1
+  ],
+  "width": 128,
+  "batch": 8192,
+  "rollout": 32,
+  "minibatch": 2048,
+  "learning_rate": 0.0002,
+  "hard_weight": 0.25,
+  "value_weight": 0.5,
+  "seed": 1,
+  "hours": 1,
+  "evaluation_episodes": 4032,
+  "evaluation_seconds": 300,
+  "calibration_iterations": 48,
+  "calibration_per_hero": 32,
+  "confirmation_per_hero": 64,
+  "calibration_tolerance": 0.015,
+  "confirmation_tolerance": 0.02,
+  "replay_capacity": 524288,
+  "router_backend": "sparse",
+  "router_chunk": 512,
+  "replay_warmup_cycles": 16,
+  "evaluation_seed": 1000,
+  "balanced_decisions": false,
+  "display_detail": "FIFO \u00b7 four teachers",
+  "replay_mode": "fifo",
+  "collection_rollouts": 1,
+  "learning_passes": 4,
+  "replay_decisions_only": true,
+  "teacher_display_detail": "teacher baseline \u00b7 four teachers",
+  "xla_flags": "--xla_gpu_autotune_level=0 --xla_gpu_enable_triton_gemm=false",
+  "jax_allocator": "platform",
+  "learning_rate_decay": "exponential",
+  "learning_rate_final": 5e-06
+}
