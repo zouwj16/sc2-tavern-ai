@@ -61,3 +61,32 @@ network performs fewer updates in a fixed hour.
 Implementation checks so far: 20 expansion/launch tests passed; 8 focused
 expansion/teacher-evaluation tests passed after adding the paired teacher entry.
 GPU teacher-mixture evaluation and final results remain pending.
+
+## Additional candidate and checks
+
+A hero-specific residual readout is prepared for a later wave: each hero has
+separate zero-initialized kind-logit weights and local-candidate output weights,
+while retaining the shared trunk and original heads. This tests whether output
+parameter interference is a bottleneck without replicating the attention trunk.
+Hero-vocabulary expansion also expands these residual tables. A test verifies
+that changing one hero's residual tables does not change another hero's outputs.
+
+29 focused local tests passed. Torch/JAX output and gradient comparisons for the
+new heads and the existing entity variants passed on the remote CPU backend;
+local Windows lacks JAX. The remote CPU run emitted a CUDA plugin warning because
+GPUs were explicitly hidden; both assertions suites completed successfully.
+A GPU execution check is still required before interpreting this candidate.
+
+## Historical context (not a controlled architecture comparison)
+
+| Historical run | Teacher count | Teacher objective | Student objective | Retention |
+| --- | ---: | ---: | ---: | ---: |
+| 20261103 | 4 general | 144,714 | 143,520 | 99.17% |
+| 20261105 | 4 general + 6 specialist | 150,090 | 148,277 | 98.79% |
+
+The stronger mixture raises the denominator; lower retention here coincides
+with higher absolute student quality. These historical runs differ in mixture,
+sampling and potentially other protocol details, so they do not isolate the
+causal effect of specialist count. The new eight-specialist baseline has teacher
+objective 150,754 on its initial 4,032 cases; all four first-wave arms reproduce
+that same teacher result and pin identical teacher hashes.
