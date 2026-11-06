@@ -58,9 +58,13 @@ def main():
                    help='also evaluate the run\'s checksum-verified frozen teacher mixture on the same cases')
     p.add_argument('--episodes', type=int, help='default: 64 games for each evaluated hero')
     p.add_argument('--seed', type=int, default=1)
+    p.add_argument('--benchmark-iterations', type=int, default=0,
+                   help='optional warmed, synchronized policy-call timing on identical initial observations')
     p.add_argument('--gpu', type=int, help='idle GPU index; default selects one')
     p.add_argument('--output', type=Path)
     a = p.parse_args()
+    if a.benchmark_iterations < 0:
+        p.error('--benchmark-iterations must be nonnegative')
     if a.teacher_mixture and a.run is None:
         p.error('--teacher-mixture requires --run')
     if a.run is None and not a.checkpoint:
@@ -138,6 +142,22 @@ def evaluate(a, profile, checkpoints):
         atomic_json(a.output/(path.stem+'.json'), result)
         summary[path.stem] = dict(objective=result['statistics']['mean'], final_power=result['rounds']['16']['mean'],
                                   seconds=time.perf_counter()-started, timing=timing, n=len(episodes), checkpoint=str(path))
+        iterations=getattr(a,'benchmark_iterations',0)
+        if iterations:
+            device.reset(*(torch.as_tensor(x,device=device.state.device,dtype=dtype)
+                           for x,dtype in zip(cases,(torch.int64,torch.int32,torch.int32))))
+            observation=device.observe()
+            predict(observation);torch.cuda.synchronize()
+            elapsed=[]
+            for _ in range(iterations):
+                tick=time.perf_counter()
+                predict(observation);torch.cuda.synchronize()
+                elapsed.append((time.perf_counter()-tick)*1000)
+            summary[path.stem]['inference_benchmark']=dict(
+                protocol='warmed-synchronized-policy-call-v1',batch=a.episodes,
+                observations='initial paired cases',iterations=iterations,
+                mean_ms=float(np.mean(elapsed)),median_ms=float(np.median(elapsed)),
+                p95_ms=float(np.quantile(elapsed,.95)))
         atomic_json(a.output/'summary.json', summary)
         print(json.dumps(dict(name=path.stem, **summary[path.stem])), flush=True)
         del predict, learner
