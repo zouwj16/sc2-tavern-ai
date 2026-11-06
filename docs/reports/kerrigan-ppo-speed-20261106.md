@@ -1,70 +1,94 @@
-# Kerrigan PPO one-hour optimization
+# 2026-11-06 专项训练实验整理
 
-Budget: eight elapsed hours and at most four simultaneous GPUs, including validation. Start from the original Protoss general teacher, never the trained Kerrigan checkpoint. Reference-policy KL stays zero. Rules, model architecture, 16-round horizon and 4032-game evaluation stay fixed.
+数据快照：2026-11-06 22:35:33 +08:00。本报告区分训练结束评估与独立评估；全部得分采用看板综合 J，即 `net_objective_statistics.mean`，不是原始 objective 或终局战力。
 
-Wave 1 uses seed 0 and one hour per run. Baseline entropy ends at 0.028284271247461905 to reproduce the first hour of the historical four-hour exponential schedule. Other arms isolate larger learning rate, faster entropy decay, and a more aggressive learning rate with wider PPO clipping / target KL.
+## 已确定的标准
 
-Success requires independent paired 4032-game evaluation against the original four-hour checkpoint at approximately 160K composite objective, not terminal power. Reserve new seeds for confirmation and repeat the winning configuration with independent training seeds. Record both training-stage time (including compilation and periodic evaluations) and launch-to-checkpoint wall time. Final evaluation is additional and counts toward the experiment budget.
+用户选择感染虫两小时流程作为后续专项训练标准，配置源为 `configs/training/ppo_infestor.json`，具体入口与验收见 [专项模型标准流程](../SPECIALIST_TRAINING.md)。核心参数为 4096 环境、rollout 64、minibatch 4096、microbatch 2048、单 epoch、LR 3e-5→1.5e-5、分层熵 .04→.01，衰减周期均为两小时，reference KL=0。
 
-Later waves are selected from measured learning curves, clipping, KL early stopping, gradient norms and throughput. No reward shaping changes, card injections or changes to unrelated runs.
+这项标准化是用户选择，不等于证明所有英雄均达到最优。凯瑞甘的一／两小时结果未超过原四小时模型，原模型保留；感染虫的四小时对照尚未完成，不能提前宣称两小时流程胜出。
 
-The user requested checks every 30 minutes and explicitly authorized stopping unpromising configurations early. The aggressive 3e-4/.3-clip/.06-target-KL arm was stopped through the maintained save-and-stop entry after 1883.5 seconds: closing 4032-game objective 123589.9, still below initialization and substantially below the concurrent baseline. Its GPU was reassigned to a 6e-5 -> 3e-5 arm, with original entropy trajectory and original PPO constraints. This is a censored failed screening run, not a completed one-hour result.
+## 初步结论
 
-Metric clarification: the screenshot's composite J is `net_objective_statistics.mean` (weighted public power minus low-power penalties), not the checkpoint selector's `statistics.mean`. All acceptance comparisons use J. Preliminary monitoring values above are the selector objective; both are retained in the raw evidence. On independent selection seed 2026110602 (4032 paired games), historical four-hour best J=159846.36, final J=158994.65, initialization J=133680.02. The one-hour 1e-4->3e-5 arm's best J=155235.38 and final J=156054.07; it has not met the target.
+- 一小时搜索中，独立 4032 局选择集上最高 final J 为 #3 的 **156054**；原四小时 best 为 **159846**，差约 3792。该固定检查点差值的配对 bootstrap 95% 区间约为 [-5038, -2550]。这不是跨训练种子的置信区间。
+- 缩小采样批次确实提高更新频率：#13/#15/#16 一小时分别更新 1616/2479/3909 次；独立 final J 为 155239/154989/154111，未显示批次越小得分越高。
+- 4096 批次配较小学习率及快降熵的 #26，独立 final J 为 156009，接近 #3；不能据几十点差异判断优劣。
+- 两小时四组最高曲线点为 #33 的 158451；结束评估最高 final J 为 #31 的 158182，均未达到 160K。
+- #5/#19/#23 因效果差提前停止；#27–30 因用户改为两小时目标而停止，不能当成训满一小时的复验。最终保留种子的确认评估没有执行，不能声称完成了三种子确认。
 
-User identified the yellow moderate-LR arm by its J=144049 point and requested an otherwise identical one-hour 0.04->0.01 entropy schedule. That comparison runs as #7. #8 tests value coefficient 0.1 at the original 3e-5 LR with one-hour entropy decay; #9 changes only the original baseline entropy horizon to one hour. Original baseline #2 and low-entropy/high-LR #4 had already completed their one-hour budgets when the user requested terminating both green curves; neither is continued.
+## 两小时凯瑞甘对照
 
-## Interim independent selection results (2026-11-06 05:20 UTC)
+这四组均从同一 P 通用老师重新开始，训练种子 0；结束评估各 4032 局。独立新种子复测未执行。
 
-All rows below use 4,032 identical case seeds drawn with selection seed 2026110602, deterministic action selection, and the dashboard composite J. This seed is used for configuration selection, not final confirmation. Training seed is 0 throughout these trials. The separate confirmation seed 2026110603 remains unused at this point.
+| 编号 | 环境数 | LR | 熵终值 | 实际秒数 | 更新数 | 曲线最高 J | final 结束评估 J | best 结束评估 J |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| #31 | 32768 | 0.0001→3e-05 | 0.02 | 7203.8 | 1012 | 157,927 | 158,182 | 156,717 |
+| #32 | 4096 | 3e-05→1.5e-05 | 0.02 | 7201.2 | 4940 | 157,856 | 158,065 | 156,943 |
+| #33 | 4096 | 3e-05→1.5e-05 | 0.01 | 7201.3 | 5030 | 158,451 | 157,395 | 157,696 |
+| #34 | 8192 | 6e-05→3e-05 | 0.02 | 7200.8 | 3187 | 158,407 | 157,169 | 156,762 |
 
-| Run | Main settings | Completed updates | Final checkpoint J | Selector-best checkpoint J |
-| --- | --- | ---: | ---: | ---: |
-| Historical 4h | LR 3e-5; entropy .04→.01 over 4h | 1917 | 158,995 | 159,846 |
-| #3 | LR 1e-4→3e-5; entropy .04→.02828 | 524 | 156,054 | 155,235 |
-| #6 | LR 6e-5→3e-5; entropy .04→.02828 | 485 | 154,945 | 154,826 |
-| #7 | Same as #6; entropy .04→.01 in 1h | 499 | 152,940 | 151,927 |
-| #8 | LR 3e-5; value coefficient .1; entropy .04→.01 | 473 | 153,229 | 152,891 |
-| #9 | LR 3e-5; entropy .04→.01 | 468 | 153,862 | 151,896 |
-| #10 | LR 6e-5→3e-5; entropy .04→.01; epochs 2 | 311 | 155,323 | 154,841 |
-| #13 | LR 6e-5→3e-5; 8192 worlds / minibatch 8192 | 1616 | 155,239 | 154,738 |
-| #15 | Same as #13; 4096 worlds / minibatch 4096 | 2479 | 154,989 | 153,008 |
-| #16 | Same as #13; 2048 worlds / minibatch 2048 | 3909 | 154,111 | 153,428 |
-| #17 | Same as #13; entropy .04→.01 in 1h | 1604 | 154,570 | 154,087 |
+`best.pt` 当前按原始 objective 自动选择，并不保证综合 J 最好；因此同时列出 best 和 final。训练按更新边界停机，最终状态比目标多约 1–4 秒，不能把超过 7200 秒的 final 检查点称为严格两小时以内。
 
-Unless stated otherwise, rollout length is 64, one PPO epoch, clip .2, target KL .03, GAE lambda .95, value coefficient .5, gradient norm limit .5. Original large-batch arms use 32768 worlds and minibatch 16384. Small-batch arms retain entropy .04→.02828 unless explicitly changed. All reference KL coefficients are zero.
+## 一小时探索完整索引
 
-Reducing the sample batch increases policy update frequency substantially, but the completed 4096- and 2048-world trials have not improved final independent J over 8192 worlds. The leading independently evaluated one-hour final checkpoint remains #3, 3,792 points below the historical best. A paired bootstrap of 5,000 resamples gives a 95% interval of [-5,038, -2,550] for that difference. This interval describes evaluation-case uncertainty for these fixed checkpoints; it does not measure training-seed variability or correct for selecting among many trials.
+下表“结束 J”来自每组训练自带的 `final_results/last.json`；“独立 final J”使用同一选择种子 2026110602 的 4032 局结果，二者不混作同一个样本。所有原始配置、逐局值和曲线均已归档。
 
-The maintained selector chooses `best.pt` using raw `statistics.mean`, not composite J; its choice can therefore score below `final.pt` on independent J. Both checkpoints are retained and evaluated. A one-hour time limit is enforced at an update boundary, so final checkpoints can exceed 3600 seconds by one update (approximately 1–7 seconds here). #3's selector-best checkpoint is at 3451.7 seconds, while its final checkpoint is at 3605.7 seconds; neither is a demonstrated strict one-hour 160K result.
+| 编号 | 变化 / 用途 | 实际分钟 | 更新数 | 结束 J | 独立 final J |
+| --- | --- | ---: | ---: | ---: | ---: |
+| #2 | 原参数一小时对照 | 60.05 | 465 | 154,535 | 154,745 |
+| #3 | LR 1e-4→3e-5 | 60.10 | 524 | 156,550 | 156,054 |
+| #4 | 高 LR + 低熵 | 60.09 | 577 | 153,409 | 未测 |
+| #5 | LR 3e-4，宽 clip/KL（提前停） | 31.39 | 343 | 121,562 | 121,220 |
+| #6 | LR 6e-5→3e-5 | 60.00 | 485 | 155,487 | 154,945 |
+| #7 | 6e-5 LR + 一小时降熵 | 60.03 | 499 | 153,563 | 152,940 |
+| #8 | value coef=.1 + 一小时降熵 | 60.10 | 473 | 153,760 | 153,229 |
+| #9 | 原 LR + 一小时降熵 | 60.07 | 468 | 153,090 | 153,862 |
+| #10 | epochs=2 | 60.10 | 311 | 155,364 | 155,323 |
+| #11 | LR 3e-5→1e-4 | 60.04 | 521 | 148,670 | 未测 |
+| #12 | 固定 LR 6e-5 | 60.12 | 522 | 152,854 | 未测 |
+| #13 | 8192 批次 | 60.03 | 1616 | 154,619 | 155,239 |
+| #14 | 8192 + GAE=.99 | 60.03 | 1588 | 153,113 | 未测 |
+| #15 | 4096 批次 | 60.01 | 2479 | 155,808 | 154,989 |
+| #16 | 2048 批次 | 60.01 | 3909 | 153,312 | 154,111 |
+| #17 | 8192 + 一小时降熵 | 60.03 | 1604 | 154,411 | 154,570 |
+| #18 | 2048 + LR 2e-5→1e-5 | 60.01 | 3827 | 154,853 | 154,756 |
+| #19 | 8192 + critic detach（提前停） | 26.68 | 669 | 129,172 | 未测 |
+| #20 | 4096 + clip=.1/KL=.01 | 60.01 | 2678 | 154,062 | 153,742 |
+| #21 | 4096 + LR 3e-5→1.5e-5 | 60.02 | 2488 | 156,027 | 155,645 |
+| #22 | 8192 + 固定熵 .04 | 60.03 | 1573 | 155,122 | 154,031 |
+| #23 | 8192 + LR 1e-4（提前停） | 31.40 | 868 | 150,029 | 未测 |
+| #24 | #3 训练种子 1 | 60.07 | 530 | 153,395 | 154,566 |
+| #25 | #21 训练种子 1 | 60.01 | 2445 | 155,605 | 155,250 |
+| #26 | #21 + 一小时降熵 | 60.00 | 2491 | 155,778 | 156,009 |
+| #27 | #21 训练种子 2（用户暂停） | 55.92 | 2252 | 154,972 | 未测 |
+| #28 | #3 训练种子 2（用户暂停） | 18.18 | 158 | 142,947 | 未测 |
+| #29 | #26 训练种子 1（用户暂停） | 16.68 | 633 | 150,395 | 未测 |
+| #30 | #26 训练种子 2（用户暂停） | 16.70 | 647 | 148,064 | 未测 |
 
-Additional screening: #11 increased LR 3e-5→1e-4 and finished poorly (development J about 144K); #12 held LR at 6e-5 (development J about 153K); #14 changed GAE lambda to .99 with 8192 worlds (development J about 153K). These development scores are not independent confirmation results.
+原四小时凯瑞甘保留：训练自带结束评估 final J=158,250，best J=159,149；独立选择集 final J=158995，best J=159846。各口径保留原值，不以某一次评估较低为由覆盖基线结论。
 
-Trials now running: #18 uses 2048 worlds with LR 2e-5→1e-5; #19 uses 8192 worlds with the critic gradient detached from shared policy features; #20 uses 4096 worlds with clip .1 and target KL .01; #21 uses 4096 worlds with LR 3e-5→1.5e-5. #18–21 occupy only GPU indices 0–3. Each starts from the same original Protoss teacher, not a previously optimized Kerrigan checkpoint.
+## 感染虫：当前结果
 
-Private evidence is retained under `.local/experiments/kerrigan-speed-20261106/`: `plan.json` records launch IDs and the eight-hour deadline, `latest.json` records run state and development evaluations, `independent-evaluations.json` contains checkpoint hashes and paired episode values, and `selection-comparison.json` records paired comparisons. The source teacher SHA-256 is `577b4029204e16c9f655fcabbc596a3b7287053cc72211f1283787c9525d9254`.
+两小时组使用 Z 通用老师，实际训练 7201.4 秒、4756 次更新；结束 4032 局评估 final J=**164,005**，best J=**164,737**。这是该英雄的结果，不能与凯瑞甘的绝对分数直接判定模型优劣。
 
-## Further screening and replication
+四小时原配置对照在快照时仍为 `training`，累计 2.98 小时。最近周期评估时间 2.97 小时，J=163,577；最终结果尚无。两组模型、检查点、运行包和进程均不在本次清理范围。
 
-#18 (2048 worlds, LR 2e-5→1e-5) completed 3827 updates; independent final J=154755.89, selector-best J=154512.84. #20 (4096 worlds, tighter clip/KL) completed 2678 updates; independent final J=153742.12, selector-best J=153304.72. #21 (4096 worlds, LR 3e-5→1.5e-5) completed 2488 updates; independent final J=155645.45, selector-best J=155026.13. Its last development point was 156536 at 3413 seconds, illustrating why development peaks alone do not establish success.
+## 数据与清理范围
 
-#19 (critic detachment) was stopped after 1601 seconds, with last development J=129498, below initialization. #23 (8192 worlds, LR 1e-4→3e-5) was stopped after 1884 seconds: its development J fell to 140382 at 1559 seconds and recovered to 149385 by the closing development point, still well behind the moderate-LR small-batch arms. Both are censored screening failures. #22 held entropy at .04 with 8192 worlds and completed one hour, reaching about 154K development J.
+- [全量 CSV 汇总](../../.local/experiments/kerrigan-speed-20261106/experiment-summary.csv)：36 个运行快照（原四小时凯瑞甘、33 组凯瑞甘实验、两组感染虫），包含批次、LR、熵、时长、种子、规则及初始化哈希、结束得分、停止原因。
+- [机器可读详细汇总](../../.local/experiments/kerrigan-speed-20261106/experiment-summary.json)：额外保存置信区间及独立选择集得分、检查点哈希。
+- 服务器私有数据根下 `experiments/archive/kerrigan-ppo-20261106/evidence.tar.gz` 保存 #2–34 的完整非权重产物：配置、训练曲线、逐局评估、结束评估、运行源码及启动记录，也保存独立选择评估。`manifest.json` 记录所有文件的大小及 SHA-256，含已淘汰权重的身份。
+- 归档逐文件解包读取并核对哈希后，删除 #2–34 的结果目录、对应 sealed runtime 和启动源码副本，以及已归档的独立评估展开目录。归档不包含被用户判定无用的检查点。
+- 保留原四小时凯瑞甘、所有通用老师、已登记专项模型、感染虫两小时及四小时组。清理不会修改正在训练的四小时感染虫。
 
-Independent training-seed replications: #24 repeats #3 with GPU RNG seed 1; #25 and #27 repeat #21 with seeds 1 and 2. #26 changes only #21's entropy endpoint to .01 within one hour and uses training seed 0. All replications restart from the original Protoss teacher with fresh Adam and episodes.
+本报告和原始数据均为私有工作成果，不推送公开仓库。清理执行结果以 `cleanup-receipt.json` 为准；归档后的实验不再出现在活动看板列表，也不能用已删除的权重直接续训。
 
-The remote run audit checked the historical run and #2–26 directly: every recorded initialization has the original teacher hash and `weights_equal=true`, every effective reference KL coefficient is zero, and all `gpu_rule_metadata.json` objects have the same canonical SHA-256, `fdfd169ebbb04625b63a7a00f0176017d9fe866ab6ef38cbe1ee59a6f6959dae`. The audit records effective configurations, live-rule status, launch metadata, process existence and training durations in private `run-audit.json`.
+## 清理验收
 
-## User-directed scope change: one two-hour wave
+已于 2026-11-06T22:40:05.985700+08:00 完成。移除 33 组凯瑞甘实验的 100 个结果／运行包／启动副本目录，共 33321 个文件；其中检查点和初始化副本 165 个，约 21.29 GiB。保留的压缩证据约 1.90 GiB，按文件字节统计净回收约 25.65 GiB。
 
-The user paused the one-hour search and replaced it with exactly four two-hour experiments, with no further waves or replacements. The old goal is paused, not reported as achieved. At the pause, #27–30 were still training; all four received the maintained save-and-stop command. Their shortened results must not be reported as completed one-hour seed replications. The planned final confirmation campaign had not started and is not claimed as completed.
+归档 SHA-256：`75fbde4a223aab486091531d2f88bf15031a93724611330dc56a40bed1fa683f`。已对归档中 33156 个文件逐个读取并核对原文件 SHA-256，再次核对原文件未变化后才执行删除。
 
-The new wave restarts from the same original Protoss general teacher, so the two-hour budget does not hide prior Kerrigan training. All four use training seed 0, unchanged rules, reference KL zero, clip .2, target KL .03, one PPO epoch, and 4032-game periodic evaluation. Learning-rate endpoints are reached over two hours. The .04→.02 entropy arms preserve the first two hours of the original four-hour exponential entropy schedule; the .04→.01 arm explicitly reaches .01 in two hours.
+看板 `/api/runs` 验证：清理目标条目全部消失；原四小时凯瑞甘和两组感染虫仍存在。原四小时凯瑞甘 best SHA-256 仍为 `b946e918772c6c6feb58b5a76a90a1e6248855c0e2aaa1c7cccb9e8a1516597e`。感染虫两小时组保留 4 个检查点；四小时组进程仍存活且更新继续推进。
 
-| New run | Basis | Worlds / minibatch | LR over 2h | Entropy over 2h |
-| --- | --- | --- | --- | --- |
-| #31 | #3: best independent one-hour J, 156054 | 32768 / 16384 | 1e-4→3e-5 | .04→.02 |
-| #32 | #21: 4096-world low-LR candidate, J=155645 | 4096 / 4096 | 3e-5→1.5e-5 | .04→.02 |
-| #33 | #26: faster entropy decay, J=156009 | 4096 / 4096 | 3e-5→1.5e-5 | .04→.01 |
-| #34 | #13: 8192-world candidate, J=155239 | 8192 / 8192 | 6e-5→3e-5 | .04→.02 |
-
-Each new run has a 7200-second training-stage limit and automatic restarts disabled. This is the only authorized new wave. The final score remains unproven until these runs and their evaluations complete.
+[清理清单与收据](../../.local/experiments/kerrigan-speed-20261106/cleanup-receipt.json)，[验收记录](../../.local/experiments/kerrigan-speed-20261106/cleanup-validation.txt)。

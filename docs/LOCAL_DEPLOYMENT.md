@@ -15,6 +15,11 @@ game asset is included in the source archive.
 
 ## One-command workflows
 
+For new hero specialists, use the [two-hour specialist standard](SPECIALIST_TRAINING.md),
+whose configuration source is `configs/training/ppo_infestor.json`. Adapt the target
+hero and registered teacher, and explicitly pass `--hours 2`; do not inherit the
+global four-hour launch default or experimental Kerrigan profiles.
+
 ```bash
 python scripts/start.py train --initialization /path/to/model.pt
 python scripts/start.py distill --rl-models T=new-T P=new-P Z=new-Z N=new-N
