@@ -53,3 +53,18 @@ Private evidence is retained under `.local/experiments/kerrigan-speed-20261106/`
 Independent training-seed replications: #24 repeats #3 with GPU RNG seed 1; #25 and #27 repeat #21 with seeds 1 and 2. #26 changes only #21's entropy endpoint to .01 within one hour and uses training seed 0. All replications restart from the original Protoss teacher with fresh Adam and episodes.
 
 The remote run audit checked the historical run and #2–26 directly: every recorded initialization has the original teacher hash and `weights_equal=true`, every effective reference KL coefficient is zero, and all `gpu_rule_metadata.json` objects have the same canonical SHA-256, `fdfd169ebbb04625b63a7a00f0176017d9fe866ab6ef38cbe1ee59a6f6959dae`. The audit records effective configurations, live-rule status, launch metadata, process existence and training durations in private `run-audit.json`.
+
+## User-directed scope change: one two-hour wave
+
+The user paused the one-hour search and replaced it with exactly four two-hour experiments, with no further waves or replacements. The old goal is paused, not reported as achieved. At the pause, #27–30 were still training; all four received the maintained save-and-stop command. Their shortened results must not be reported as completed one-hour seed replications. The planned final confirmation campaign had not started and is not claimed as completed.
+
+The new wave restarts from the same original Protoss general teacher, so the two-hour budget does not hide prior Kerrigan training. All four use training seed 0, unchanged rules, reference KL zero, clip .2, target KL .03, one PPO epoch, and 4032-game periodic evaluation. Learning-rate endpoints are reached over two hours. The .04→.02 entropy arms preserve the first two hours of the original four-hour exponential entropy schedule; the .04→.01 arm explicitly reaches .01 in two hours.
+
+| New run | Basis | Worlds / minibatch | LR over 2h | Entropy over 2h |
+| --- | --- | --- | --- | --- |
+| #31 | #3: best independent one-hour J, 156054 | 32768 / 16384 | 1e-4→3e-5 | .04→.02 |
+| #32 | #21: 4096-world low-LR candidate, J=155645 | 4096 / 4096 | 3e-5→1.5e-5 | .04→.02 |
+| #33 | #26: faster entropy decay, J=156009 | 4096 / 4096 | 3e-5→1.5e-5 | .04→.01 |
+| #34 | #13: 8192-world candidate, J=155239 | 8192 / 8192 | 6e-5→3e-5 | .04→.02 |
+
+Each new run has a 7200-second training-stage limit and automatic restarts disabled. This is the only authorized new wave. The final score remains unproven until these runs and their evaluations complete.
