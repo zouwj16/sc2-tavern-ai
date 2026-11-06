@@ -22,6 +22,7 @@ def source_and_inputs():
     return model,dict(model=model.state_dict(),architecture=architecture),(features,templates,units,mask)
 
 @pytest.mark.parametrize('options',[{'hero_film':True},{'hero_heads':True},{'ffn_width':256},{'layers':3},
+                                   {'layers':4},{'hero_film':True,'layers':3},{'ffn_width':256,'layers':3},
                                    {'hero_film':True,'ffn_width':256,'layers':3}])
 def test_expansion_preserves_initial_outputs_and_source(options):
     base,saved,inputs=source_and_inputs();original={k:v.clone() for k,v in saved['model'].items()}

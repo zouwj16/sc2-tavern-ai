@@ -70,6 +70,14 @@ while retaining the shared trunk and original heads. This tests whether output
 parameter interference is a bottleneck without replicating the attention trunk.
 Hero-vocabulary expansion also expands these residual tables. A test verifies
 that changing one hero's residual tables does not change another hero's outputs.
+The motivation is selective sharing rather than indiscriminate replication:
+[context-based representations](https://arxiv.org/abs/2102.06177) and
+[soft modularization](https://arxiv.org/abs/2003.13661) investigate this question
+in multi-task reinforcement learning. The residual hero heads here are a simpler
+project-specific experiment, not an implementation of either paper. The
+[policy distillation paper](https://arxiv.org/abs/1511.06295) establishes the
+multi-teacher consolidation setting; it does not predict this experiment's
+retention under a fixed wall-clock budget.
 
 29 focused local tests passed. Torch/JAX output and gradient comparisons for the
 new heads and the existing entity variants passed on the remote CPU backend;
