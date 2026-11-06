@@ -172,6 +172,18 @@ def prepare_distill(runtime, request, plan):
         for teacher in teachers:
             teacher['checkpoint'], teacher['sha256'] = pinned(teacher['checkpoint'], teacher.get('sha256'), 'teacher')
         config['student'], config['student_sha256'] = pinned(config['student'], config.get('student_sha256'), 'student')
+    if config.get('student_expansion'):
+        if config.get('continuation'):
+            raise ValueError('Student structure expansion requires a new weights-only task')
+        import torch
+        from sc2shop.gpu.student_expansion import expand
+        source=Path(config['student']);source_hash=sha(source)
+        expanded,receipt=expand(torch.load(source,map_location='cpu',weights_only=False,mmap=True),**config['student_expansion'])
+        target=runtime/'models/expanded-student.pt';target.parent.mkdir(parents=True,exist_ok=True)
+        torch.save(expanded,target)
+        receipt.update(source=str(source),source_sha256=source_hash,checkpoint=str(target),sha256=sha(target))
+        write(runtime/'STUDENT_EXPANSION.json',receipt)
+        config.update(student=str(target),student_sha256=receipt['sha256'],width=expanded['architecture']['width'])
     if config.get('continuation'):
         if sha(config['continuation'])!=config['continuation_sha256']:
             raise ValueError('Registered continuation checkpoint checksum differs')
