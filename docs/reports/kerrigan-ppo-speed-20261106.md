@@ -13,3 +13,33 @@ The user requested checks every 30 minutes and explicitly authorized stopping un
 Metric clarification: the screenshot's composite J is `net_objective_statistics.mean` (weighted public power minus low-power penalties), not the checkpoint selector's `statistics.mean`. All acceptance comparisons use J. Preliminary monitoring values above are the selector objective; both are retained in the raw evidence. On independent selection seed 2026110602 (4032 paired games), historical four-hour best J=159846.36, final J=158994.65, initialization J=133680.02. The one-hour 1e-4->3e-5 arm's best J=155235.38 and final J=156054.07; it has not met the target.
 
 User identified the yellow moderate-LR arm by its J=144049 point and requested an otherwise identical one-hour 0.04->0.01 entropy schedule. That comparison runs as #7. #8 tests value coefficient 0.1 at the original 3e-5 LR with one-hour entropy decay; #9 changes only the original baseline entropy horizon to one hour. Original baseline #2 and low-entropy/high-LR #4 had already completed their one-hour budgets when the user requested terminating both green curves; neither is continued.
+
+## Interim independent selection results (2026-11-06 05:20 UTC)
+
+All rows below use 4,032 identical case seeds drawn with selection seed 2026110602, deterministic action selection, and the dashboard composite J. This seed is used for configuration selection, not final confirmation. Training seed is 0 throughout these trials. The separate confirmation seed 2026110603 remains unused at this point.
+
+| Run | Main settings | Completed updates | Final checkpoint J | Selector-best checkpoint J |
+| --- | --- | ---: | ---: | ---: |
+| Historical 4h | LR 3e-5; entropy .04→.01 over 4h | 1917 | 158,995 | 159,846 |
+| #3 | LR 1e-4→3e-5; entropy .04→.02828 | 524 | 156,054 | 155,235 |
+| #6 | LR 6e-5→3e-5; entropy .04→.02828 | 485 | 154,945 | 154,826 |
+| #7 | Same as #6; entropy .04→.01 in 1h | 499 | 152,940 | 151,927 |
+| #8 | LR 3e-5; value coefficient .1; entropy .04→.01 | 473 | 153,229 | 152,891 |
+| #9 | LR 3e-5; entropy .04→.01 | 468 | 153,862 | 151,896 |
+| #10 | LR 6e-5→3e-5; entropy .04→.01; epochs 2 | 311 | 155,323 | 154,841 |
+| #13 | LR 6e-5→3e-5; 8192 worlds / minibatch 8192 | 1616 | 155,239 | 154,738 |
+| #15 | Same as #13; 4096 worlds / minibatch 4096 | 2479 | 154,989 | 153,008 |
+| #16 | Same as #13; 2048 worlds / minibatch 2048 | 3909 | 154,111 | 153,428 |
+| #17 | Same as #13; entropy .04→.01 in 1h | 1604 | 154,570 | 154,087 |
+
+Unless stated otherwise, rollout length is 64, one PPO epoch, clip .2, target KL .03, GAE lambda .95, value coefficient .5, gradient norm limit .5. Original large-batch arms use 32768 worlds and minibatch 16384. Small-batch arms retain entropy .04→.02828 unless explicitly changed. All reference KL coefficients are zero.
+
+Reducing the sample batch increases policy update frequency substantially, but the completed 4096- and 2048-world trials have not improved final independent J over 8192 worlds. The leading independently evaluated one-hour final checkpoint remains #3, 3,792 points below the historical best. A paired bootstrap of 5,000 resamples gives a 95% interval of [-5,038, -2,550] for that difference. This interval describes evaluation-case uncertainty for these fixed checkpoints; it does not measure training-seed variability or correct for selecting among many trials.
+
+The maintained selector chooses `best.pt` using raw `statistics.mean`, not composite J; its choice can therefore score below `final.pt` on independent J. Both checkpoints are retained and evaluated. A one-hour time limit is enforced at an update boundary, so final checkpoints can exceed 3600 seconds by one update (approximately 1–7 seconds here). #3's selector-best checkpoint is at 3451.7 seconds, while its final checkpoint is at 3605.7 seconds; neither is a demonstrated strict one-hour 160K result.
+
+Additional screening: #11 increased LR 3e-5→1e-4 and finished poorly (development J about 144K); #12 held LR at 6e-5 (development J about 153K); #14 changed GAE lambda to .99 with 8192 worlds (development J about 153K). These development scores are not independent confirmation results.
+
+Trials now running: #18 uses 2048 worlds with LR 2e-5→1e-5; #19 uses 8192 worlds with the critic gradient detached from shared policy features; #20 uses 4096 worlds with clip .1 and target KL .01; #21 uses 4096 worlds with LR 3e-5→1.5e-5. #18–21 occupy only GPU indices 0–3. Each starts from the same original Protoss teacher, not a previously optimized Kerrigan checkpoint.
+
+Private evidence is retained under `.local/experiments/kerrigan-speed-20261106/`: `plan.json` records launch IDs and the eight-hour deadline, `latest.json` records run state and development evaluations, `independent-evaluations.json` contains checkpoint hashes and paired episode values, and `selection-comparison.json` records paired comparisons. The source teacher SHA-256 is `577b4029204e16c9f655fcabbc596a3b7287053cc72211f1283787c9525d9254`.
