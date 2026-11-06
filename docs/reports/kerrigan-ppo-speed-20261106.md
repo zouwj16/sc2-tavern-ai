@@ -43,3 +43,13 @@ Additional screening: #11 increased LR 3e-5→1e-4 and finished poorly (developm
 Trials now running: #18 uses 2048 worlds with LR 2e-5→1e-5; #19 uses 8192 worlds with the critic gradient detached from shared policy features; #20 uses 4096 worlds with clip .1 and target KL .01; #21 uses 4096 worlds with LR 3e-5→1.5e-5. #18–21 occupy only GPU indices 0–3. Each starts from the same original Protoss teacher, not a previously optimized Kerrigan checkpoint.
 
 Private evidence is retained under `.local/experiments/kerrigan-speed-20261106/`: `plan.json` records launch IDs and the eight-hour deadline, `latest.json` records run state and development evaluations, `independent-evaluations.json` contains checkpoint hashes and paired episode values, and `selection-comparison.json` records paired comparisons. The source teacher SHA-256 is `577b4029204e16c9f655fcabbc596a3b7287053cc72211f1283787c9525d9254`.
+
+## Further screening and replication
+
+#18 (2048 worlds, LR 2e-5→1e-5) completed 3827 updates; independent final J=154755.89, selector-best J=154512.84. #20 (4096 worlds, tighter clip/KL) completed 2678 updates; independent final J=153742.12, selector-best J=153304.72. #21 (4096 worlds, LR 3e-5→1.5e-5) completed 2488 updates; independent final J=155645.45, selector-best J=155026.13. Its last development point was 156536 at 3413 seconds, illustrating why development peaks alone do not establish success.
+
+#19 (critic detachment) was stopped after 1601 seconds, with last development J=129498, below initialization. #23 (8192 worlds, LR 1e-4→3e-5) was stopped after 1884 seconds: its development J fell to 140382 at 1559 seconds and recovered to 149385 by the closing development point, still well behind the moderate-LR small-batch arms. Both are censored screening failures. #22 held entropy at .04 with 8192 worlds and completed one hour, reaching about 154K development J.
+
+Independent training-seed replications: #24 repeats #3 with GPU RNG seed 1; #25 and #27 repeat #21 with seeds 1 and 2. #26 changes only #21's entropy endpoint to .01 within one hour and uses training seed 0. All replications restart from the original Protoss teacher with fresh Adam and episodes.
+
+The remote run audit checked the historical run and #2–26 directly: every recorded initialization has the original teacher hash and `weights_equal=true`, every effective reference KL coefficient is zero, and all `gpu_rule_metadata.json` objects have the same canonical SHA-256, `fdfd169ebbb04625b63a7a00f0176017d9fe866ab6ef38cbe1ee59a6f6959dae`. The audit records effective configurations, live-rule status, launch metadata, process existence and training durations in private `run-audit.json`.
