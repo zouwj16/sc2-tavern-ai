@@ -4,7 +4,8 @@ import torch
 from .structured_policy import make_policy
 
 
-def expand(checkpoint, *, hero_film=False, hero_heads=False, ffn_width=None, layers=None):
+def expand(checkpoint, *, hero_film=False, hero_heads=False, ffn_width=None, layers=None,
+           ffn_initialization='split'):
     architecture=deepcopy(checkpoint['architecture']);old=checkpoint['model']
     kind=architecture['kind']
     if not kind.startswith('gpu-entity-') or '-legacy-' not in kind:
@@ -13,6 +14,8 @@ def expand(checkpoint, *, hero_film=False, hero_heads=False, ffn_width=None, lay
     if type(layers) is not int or not old_layers<=layers<=6:
         raise ValueError('Expansion may append attention layers, up to six')
     old_ffn=old['relations.0.ff1.weight'].shape[0]
+    if ffn_initialization not in ('split','zero'):
+        raise ValueError('Unknown FFN expansion initialization')
     ffn_width=old_ffn if ffn_width is None else ffn_width
     if type(ffn_width) is not int or not old_ffn<=ffn_width<=2*architecture['token_width']:
         raise ValueError('FFN expansion must not shrink the source network')
@@ -36,9 +39,17 @@ def expand(checkpoint, *, hero_film=False, hero_heads=False, ffn_width=None, lay
     share=share/totals[index]
     for i in range(old_layers):
         prefix=f'relations.{i}.'
-        new[prefix+'ff1.weight']=old[prefix+'ff1.weight'][index].clone()
-        new[prefix+'ff1.bias']=old[prefix+'ff1.bias'][index].clone()
-        new[prefix+'ff2.weight']=old[prefix+'ff2.weight'][:,index]*share
+        if ffn_initialization=='split':
+            new[prefix+'ff1.weight']=old[prefix+'ff1.weight'][index].clone()
+            new[prefix+'ff1.bias']=old[prefix+'ff1.bias'][index].clone()
+            new[prefix+'ff2.weight']=old[prefix+'ff2.weight'][:,index]*share
+        else:
+            # Preserve the original units verbatim. New random features start
+            # with zero outgoing weights, avoiding duplicate-feature symmetry.
+            new[prefix+'ff1.weight'][:old_ffn]=old[prefix+'ff1.weight']
+            new[prefix+'ff1.bias'][:old_ffn]=old[prefix+'ff1.bias']
+            new[prefix+'ff2.weight'].zero_()
+            new[prefix+'ff2.weight'][:,:old_ffn]=old[prefix+'ff2.weight']
     # A zero residual output makes an appended block initially the identity.
     for i in range(old_layers,layers):
         for suffix in ('proj.weight','proj.bias','ff2.weight','ff2.bias'):
@@ -52,5 +63,6 @@ def expand(checkpoint, *, hero_film=False, hero_heads=False, ffn_width=None, lay
     architecture['parameters']=sum(p.numel() for p in model.parameters())
     receipt=dict(protocol='function-preserving-student-expansion-v1',source_architecture=checkpoint['architecture'],
         target_architecture=architecture,old_layers=old_layers,layers=layers,old_ffn_width=old_ffn,ffn_width=ffn_width,
+        ffn_initialization=ffn_initialization,
         hero_film='film.weight' in new,hero_heads='hero_kind.weight' in new,optimizer='new',training_performed=False)
     return dict(model=new,architecture=architecture),receipt

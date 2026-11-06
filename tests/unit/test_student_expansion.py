@@ -23,6 +23,7 @@ def source_and_inputs():
 
 @pytest.mark.parametrize('options',[{'hero_film':True},{'hero_heads':True},{'ffn_width':256},{'layers':3},
                                    {'layers':4},{'hero_film':True,'layers':3},{'ffn_width':256,'layers':3},
+                                   {'ffn_width':256,'ffn_initialization':'zero'},
                                    {'hero_film':True,'ffn_width':256,'layers':3}])
 def test_expansion_preserves_initial_outputs_and_source(options):
     base,saved,inputs=source_and_inputs();original={k:v.clone() for k,v in saved['model'].items()}
@@ -57,6 +58,18 @@ def test_shrinking_is_rejected():
     _,saved,_=source_and_inputs()
     with pytest.raises(ValueError):expand(saved,ffn_width=64)
     with pytest.raises(ValueError):expand(saved,layers=1)
+    with pytest.raises(ValueError):expand(saved,ffn_initialization='unknown')
+
+
+def test_zero_extension_learns_new_features_without_duplicate_units():
+    _,saved,inputs=source_and_inputs()
+    expanded,_=expand(saved,ffn_width=256,ffn_initialization='zero')
+    new=build(expanded['architecture']);new.load_state_dict(expanded['model'])
+    for layer in new.relations:
+        assert not torch.equal(layer.ff1.weight[:128],layer.ff1.weight[128:])
+        assert layer.ff2.weight[:,128:].abs().sum()==0
+    logits,value=new(*inputs);(logits*torch.arange(65)).mean().backward()
+    assert all(layer.ff2.weight.grad[:,128:].abs().sum()>0 for layer in new.relations)
 
 
 def test_new_hero_slot_expands_residual_heads():

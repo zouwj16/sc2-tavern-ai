@@ -2,6 +2,42 @@
 
 Status: experiments in progress. No architecture is approved from preliminary curves.
 
+## First-wave independent selection results
+
+Same 4,032 cases, seed 2026110702; teacher objective 150,524.39. These rows use
+the final checkpoint, not the best development point. All four completed their
+one-hour stage (about 60.4 minutes including closing evaluation).
+
+| Structure | Overall retention | Eight-specialist retention | Other 55 heroes | Objective gain over original | Paired 95% CI for gain |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original | 98.38% | 96.69% | 98.65% | — | — |
+| FiLM | 99.17% | 98.70% | 99.25% | +1,191 | +465 to +1,921 |
+| FFN 256 | 98.95% | 98.33% | 99.05% | +857 | +169 to +1,573 |
+| Three layers | 99.26% | 97.79% | 99.49% | +1,317 | +575 to +2,115 |
+
+Intervals use 2,000 paired bootstrap replicates stratified by hero. They measure
+evaluation-case uncertainty for these fixed checkpoints, **not** variation
+between independent training seeds, and are exploratory (multiple architectures
+were screened). New training seeds and a reserved evaluation seed remain necessary.
+FiLM's specialist gain is +3,233 (paired interval +807 to +5,609); the three-layer
+specialist gain is +1,767, with an interval crossing zero. On these cases Kerrigan
+remains weakest: 88.86% original, 91.74% FiLM, 92.80% wider FFN, 92.15% three layers.
+Infestor improves from 94.86% to 97.26% with FiLM or three layers.
+
+Warmed synchronized policy calls for a batch of 4,032 initial observations took
+2.78 ms original, 2.78 ms FiLM, 2.92 ms wider FFN and 3.44 ms three layers (100
+iterations each). These are one-GPU measurements on different physical 5090s,
+including the call/synchronization overhead, not a production-game latency claim.
+
+Independent evaluation of development-selected `best.pt` gives 98.61% original,
+99.14% FiLM, 98.89% wider FFN, and 99.36% three layers. This is reported separately
+from the final-checkpoint comparison to avoid selecting a different criterion
+for each architecture.
+
+Second wave: hero-specific output heads; FiLM plus three layers; FFN 256 plus
+three layers; four layers. All remain one-hour runs from the original approved
+student, not continuations of the first wave.
+
 ## Question and controlled comparison
 
 Can a student retain more of the eight-specialist / four-general-teacher mixture
