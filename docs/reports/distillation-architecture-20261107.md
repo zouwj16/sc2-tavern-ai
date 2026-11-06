@@ -47,6 +47,30 @@ These are separate configurations; running arms keep their original conversion.
 The expanded local test selection passes 36 tests. Remote CPU Torch/JAX checks
 for the independent modulation tables and hero residual heads also pass.
 
+## Second-wave independent selection results
+
+Same selection cases and teacher denominator; final checkpoints:
+
+| Structure | Parameters | Overall retention | Eight-specialist retention | Other heroes | Warmed call, ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Hero output heads | 638,650 | 98.62% | 97.76% | 98.75% | 2.71 |
+| FiLM + three layers | 663,212 | 98.66% | 97.19% | 98.89% | 3.42 |
+| FFN 256 + three layers | 711,212 | 99.01% | 98.33% | 99.11% | 3.61 |
+| Four layers | 712,108 | 98.96% | 97.97% | 99.12% | 4.00 |
+
+None improves the first-wave tradeoff on this selection set. Hero heads and
+FiLM + three layers have paired overall gain intervals crossing zero relative
+to the original. The latter is a useful negative result: combining two helpful
+changes did not automatically preserve their gains. Do not infer a universal
+architecture ranking from one training seed.
+
+Third and final exploration wave: independent hero modulation tables with two
+or three layers; zero-output FFN widening; FiLM with zero-output FFN widening.
+After this wave, freeze the candidate set and use the remaining budget for
+training-seed replications and held-out confirmation. Additional specialist-only
+diagnostic evaluations retain 4,032 total games, giving 504 per specialist; they
+use a separate output location and do not replace the full-roster comparison.
+
 ## Question and controlled comparison
 
 Can a student retain more of the eight-specialist / four-general-teacher mixture
