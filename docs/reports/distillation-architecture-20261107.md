@@ -38,6 +38,15 @@ Second wave: hero-specific output heads; FiLM plus three layers; FFN 256 plus
 three layers; four layers. All remain one-hour runs from the original approved
 student, not continuations of the first wave.
 
+Additional prepared controls (not yet measured): independent per-hero FiLM tables,
+and FFN widening with random new incoming features and zero outgoing weights.
+The former removes sharing in the modulation generator while keeping the trunk
+shared. The latter avoids duplicated hidden-feature symmetry and preserves old
+weights verbatim; actual BF16 initialization equivalence still needs GPU checking.
+These are separate configurations; running arms keep their original conversion.
+The expanded local test selection passes 36 tests. Remote CPU Torch/JAX checks
+for the independent modulation tables and hero residual heads also pass.
+
 ## Question and controlled comparison
 
 Can a student retain more of the eight-specialist / four-general-teacher mixture
