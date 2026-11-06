@@ -57,6 +57,9 @@ def main():
     p.add_argument('--teacher-mixture', action='store_true',
                    help='also evaluate the run\'s checksum-verified frozen teacher mixture on the same cases')
     p.add_argument('--episodes', type=int, help='default: 64 games for each evaluated hero')
+    from sc2shop.native.heroes import SUPPORTED_NAMES
+    p.add_argument('--hero', action='append', choices=SUPPORTED_NAMES,
+                   help='optional diagnostic subset (repeatable); requires a separate explicit --output')
     p.add_argument('--seed', type=int, default=1)
     p.add_argument('--benchmark-iterations', type=int, default=0,
                    help='optional warmed, synchronized policy-call timing on identical initial observations')
@@ -65,6 +68,8 @@ def main():
     a = p.parse_args()
     if a.benchmark_iterations < 0:
         p.error('--benchmark-iterations must be nonnegative')
+    if a.hero and a.output is None:
+        p.error('--hero requires an explicit --output for the diagnostic subset')
     if a.teacher_mixture and a.run is None:
         p.error('--teacher-mixture requires --run')
     if a.run is None and not a.checkpoint:
@@ -85,6 +90,8 @@ def main():
     else:
         from sc2shop.distillation.environment import load_formal_environment
         profile = load_formal_environment(ROOT, a.environment)
+    if a.hero:
+        profile = dict(profile, hero='', hero_pool=list(dict.fromkeys(a.hero)))
     from sc2shop.launching.resources import inspect_host, choose, reserve
     if a.episodes is None: a.episodes = default_budget(profile)
     plan = choose(inspect_host(lock_root=a.root), 'train', None if a.gpu is None else [a.gpu])
@@ -137,11 +144,13 @@ def evaluate(a, profile, checkpoints):
         episodes, timing = evaluator.run(cases, predict)
         result = evaluation_result(episodes, strict=True, suite='full', policy='argmax', card_pool='formal',
             evaluation_role='checkpoint', evaluation_backend='cuda',
+            evaluation_heroes=sorted({e['hero'] for e in episodes}),
             evaluation_scoring_protocol=profile['evaluation_scoring_protocol'],
             live_rules_revision=profile['live_rules_effective']['revision'], checkpoint=str(path))
         atomic_json(a.output/(path.stem+'.json'), result)
         summary[path.stem] = dict(objective=result['statistics']['mean'], final_power=result['rounds']['16']['mean'],
-                                  seconds=time.perf_counter()-started, timing=timing, n=len(episodes), checkpoint=str(path))
+                                  seconds=time.perf_counter()-started, timing=timing, n=len(episodes), checkpoint=str(path),
+                                  heroes=result['evaluation_heroes'])
         iterations=getattr(a,'benchmark_iterations',0)
         if iterations:
             device.reset(*(torch.as_tensor(x,device=device.state.device,dtype=dtype)
@@ -175,6 +184,7 @@ def evaluate(a, profile, checkpoints):
         episodes, timing = evaluator.run(cases, router)
         result = evaluation_result(episodes, strict=True, suite='full', policy='argmax', card_pool='formal',
             evaluation_role='teacher-mixture', evaluation_backend='cuda',
+            evaluation_heroes=sorted({e['hero'] for e in episodes}),
             evaluation_scoring_protocol=profile['evaluation_scoring_protocol'],
             live_rules_revision=profile['live_rules_effective']['revision'])
         result['teacher_mixture'] = {key: config.get(key) for key in
@@ -182,7 +192,7 @@ def evaluate(a, profile, checkpoints):
         atomic_json(a.output/'teacher.json', result)
         summary['teacher'] = dict(objective=result['statistics']['mean'],
             final_power=result['rounds']['16']['mean'], seconds=time.perf_counter()-started,
-            timing=timing, n=len(episodes), teacher_mixture=result['teacher_mixture'])
+            timing=timing, n=len(episodes), heroes=result['evaluation_heroes'],teacher_mixture=result['teacher_mixture'])
         atomic_json(a.output/'summary.json', summary)
         print(json.dumps(dict(name='teacher', **summary['teacher'])), flush=True)
 
