@@ -16,7 +16,9 @@
       {"name": "mengsk", "hero": "蒙斯克", "checkpoint": ".local/models/specialists/mengsk.pt"},
       {"name": "tychus", "hero": "泰凯斯", "checkpoint": ".local/models/specialists/tychus.pt"},
       {"name": "mothership-core", "hero": "母舰核心", "checkpoint": ".local/models/specialists/mothership-core.pt"},
-      {"name": "reaper", "hero": "收割者", "checkpoint": ".local/models/specialists/reaper.pt"}
+      {"name": "reaper", "hero": "收割者", "checkpoint": ".local/models/specialists/reaper.pt"},
+      {"name": "infestor", "hero": "感染虫", "checkpoint": ".local/models/specialists/infestor.pt"},
+      {"name": "kerrigan", "hero": "凯瑞甘", "checkpoint": ".local/models/specialists/kerrigan.pt"}
     ]
   }
 }

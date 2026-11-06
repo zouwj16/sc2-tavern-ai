@@ -6,7 +6,7 @@ from pathlib import Path
 BASE = ('T', 'P', 'Z', 'N')
 SPECIALISTS = {'swann': '斯旺', 'evolution': '进化腔', 'mengsk': '蒙斯克',
                'tychus': '泰凯斯', 'mothership-core': '母舰核心',
-               'reaper': '收割者'}
+               'reaper': '收割者', 'infestor': '感染虫', 'kerrigan': '凯瑞甘'}
 
 
 def parse_models(values):
