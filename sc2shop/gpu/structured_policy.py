@@ -265,6 +265,8 @@ class EntityPolicy(nn.Module):
                 ids=nn.functional.pad(templates,(1,0))
                 same=(ids[:,:,None]==ids[:,None,:])&(ids[:,:,None]!=0)&(ids[:,None,:]!=0)
             film=self.film(self.hero(hero)).reshape(b,len(self.relations),4,d) if hasattr(self,'film') else None
+            if hasattr(self,'film_table'):
+                film=self.film_table(hero).reshape(b,len(self.relations),4,d)
             for i,layer in enumerate(self.relations):
                 if i==1 and hasattr(self,'core_positions'):
                     tokens=mixed[:,1:]
@@ -323,6 +325,8 @@ class EntityPolicy(nn.Module):
 
 def make_policy(features, unit_count, width=648, network='mlp', token_width=64, hero_count=None, *, ffn_width=None, local_head_width=None, policy_units=None):
     if network.startswith('entity'):
+        if '-herofilm-' in network and '-herofilmtable-' in network:
+            raise ValueError('Choose linear hero FiLM or independent hero modulation tables')
         layers=int(network.rsplit('-',1)[1]) if '-attention-' in network or '-legacy-' in network else 0
         model=EntityPolicy(features,unit_count,width,token_width,layers,'-rich' in network,'-legacy-' in network,
                             '-related-' in network,'-core-' in network,'-fasthead-' in network,128 if '-wide-' in network else 32,'-hybrid-' in network,'-value-' in network,32 if '-unit32-' in network else 8,'-counts-' in network,'-countdense-' in network,'-menuvocab-' in network,'-herofilm-' in network,'-roleids-' in network,hero_count,policy_units)
@@ -351,6 +355,10 @@ def make_policy(features, unit_count, width=648, network='mlp', token_width=64, 
                 model.local_head[2]=nn.Linear(local_head_width,1)
                 nn.init.orthogonal_(model.local_head[2].weight,.01);nn.init.zeros_(model.local_head[2].bias)
         if '-heroheads-' in network:model.add_hero_heads()
+        if '-herofilmtable-' in network:
+            if not layers:raise ValueError('Hero modulation tables require attention layers')
+            model.film_table=nn.Embedding(model.hero.num_embeddings,layers*4*token_width)
+            nn.init.zeros_(model.film_table.weight)
         return model
     if ffn_width is not None or local_head_width is not None:
         raise ValueError('Intermediate widths require an entity policy')
@@ -466,6 +474,8 @@ def forward(params, features, templates, units, mask, embed, detach_critic=False
         film=None
         if 'film.weight' in params:
             film=(params['hero.weight'][hero].astype(jnp.float32)@params['film.weight'].astype(jnp.float32).T+params['film.bias']).reshape(b,layers,4,d)
+        if 'film_table.weight' in params:
+            film=params['film_table.weight'][hero].astype(jnp.float32).reshape(b,layers,4,d)
         def modulated(x,name,i,j):
             x=norm(x,name)
             return x if film is None else x*(1+film[:,i,j,None])+film[:,i,j+1,None]

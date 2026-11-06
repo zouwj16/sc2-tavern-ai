@@ -22,6 +22,7 @@ def source_and_inputs():
     return model,dict(model=model.state_dict(),architecture=architecture),(features,templates,units,mask)
 
 @pytest.mark.parametrize('options',[{'hero_film':True},{'hero_heads':True},{'ffn_width':256},{'layers':3},
+                                   {'hero_film_table':True},{'hero_film_table':True,'layers':3},
                                    {'layers':4},{'hero_film':True,'layers':3},{'ffn_width':256,'layers':3},
                                    {'ffn_width':256,'ffn_initialization':'zero'},
                                    {'hero_film':True,'ffn_width':256,'layers':3}])
@@ -37,6 +38,10 @@ def test_expansion_preserves_initial_outputs_and_source(options):
     if options.get('hero_film'):
         logits,value=new(*inputs);(logits[:,0].mean()+value.square().mean()).backward()
         assert new.film.weight.grad.abs().sum()>0
+    if options.get('hero_film_table'):
+        logits,value=new(*inputs);(logits*torch.arange(65)).mean().backward()
+        assert new.film_table.weight.grad[[1,20,37,63]].abs().sum()>0
+        assert new.film_table.weight.grad[2].abs().sum()==0
 
 
 def test_hero_head_changes_are_isolated_and_trainable():
@@ -75,14 +80,14 @@ def test_zero_extension_learns_new_features_without_duplicate_units():
 def test_new_hero_slot_expands_residual_heads():
     from sc2shop.gpu.hero_scope import prepare_hero_slots,validate_model_scope
     _,saved,_=source_and_inputs()
-    expanded,_=expand(saved,hero_heads=True)
-    for key in ('hero.weight','hero_kind.weight','hero_local.weight'):
+    expanded,_=expand(saved,hero_heads=True,hero_film_table=True)
+    for key in ('hero.weight','hero_kind.weight','hero_local.weight','film_table.weight'):
         expanded['model'][key]=expanded['model'][key][:64]
     expanded['architecture']['hero_count']=63
     migrated,receipt=prepare_hero_slots(expanded)
     validate_model_scope(migrated['model'],{})
     assert receipt is not None
-    for key in ('hero.weight','hero_kind.weight','hero_local.weight'):
+    for key in ('hero.weight','hero_kind.weight','hero_local.weight','film_table.weight'):
         assert migrated['model'][key].shape[0]==65
         assert migrated['model'][key][-1].abs().sum()==0
         torch.testing.assert_close(migrated['model'][key][:-1],expanded['model'][key])

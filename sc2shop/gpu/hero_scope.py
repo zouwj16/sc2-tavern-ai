@@ -19,7 +19,7 @@ def validate_model_scope(weights, profile):
     """Import boundary: never alias an unsupported hero to the final embedding."""
     if 'hero.weight' in weights and max(hero_ids(profile)) >= weights['hero.weight'].shape[0]:
         raise ValueError('Checkpoint has no embedding for the requested hero; initialize a new task with expanded hero weights')
-    for key in ('hero_kind.weight','hero_local.weight'):
+    for key in ('hero_kind.weight','hero_local.weight','film_table.weight'):
         if key in weights and weights[key].shape[0] != weights['hero.weight'].shape[0]:
             raise ValueError('Hero readout vocabulary differs from hero embeddings')
     if max(hero_ids(profile))>=50 and 'hero_memory_encoder.weight' not in weights:
@@ -45,7 +45,7 @@ def prepare_hero_slots(checkpoint):
         raise ValueError('Unexpected hero embedding vocabulary: %d rows' % rows)
     expanded = dict(old)
     expanded['hero.weight'] = torch.cat((old['hero.weight'], torch.zeros_like(old['hero.weight'][:1])))
-    for key in ('hero_kind.weight','hero_local.weight'):
+    for key in ('hero_kind.weight','hero_local.weight','film_table.weight'):
         if key in old:
             if old[key].shape[0] != rows:raise ValueError('Hero readout vocabulary differs from hero embeddings')
             expanded[key] = torch.cat((old[key],torch.zeros_like(old[key][:1])))
