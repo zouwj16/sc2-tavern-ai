@@ -42,7 +42,7 @@
   "minibatch": 2048,
   "learning_rate": 0.0002,
   "hard_weight": 0.25,
-  "value_weight": 0.5,
+  "value_weight": 0.1,
   "seed": 0,
   "hours": 1,
   "evaluation_episodes": 4032,

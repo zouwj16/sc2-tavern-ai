@@ -144,6 +144,12 @@ See `configs/training/live_rules_example.json` for the reward-rule format.
 
 ## Online distillation
 
+New distillation uses `value_weight=0.1` in `configs/training/distill.json`
+(user-selected default, 2026-11-08). Keep the existing student architecture;
+this changes only the teacher-value regression weight. Historical experiment
+profiles and frozen runs retain their recorded coefficients. See the
+[loss ablation results](reports/distillation-loss-20261108.md).
+
 ```bash
 python scripts/start.py distill --local --distill-config configs/training/distill.json --hours 1
 ```
