@@ -46,6 +46,12 @@ production imports remain simple. Keep originals and a private migration receipt
 with the source hash and architecture. The deployment registry points to the
 converted files. Historical running packages and saved weights are never edited.
 
+Optional PPO scene initialization uses the [scenario reset workflow](SCENARIO_RESETS.md):
+private CPU memory-mapped banks, a bounded GPU cache, and at least 80% ordinary
+round-one resets. Collection, conditional probes and reset benchmarks share the
+maintained `scripts/scenario_curriculum.py` entry; scenario files are never public
+launch defaults or deployment assets.
+
 Student fine tuning with race-corrected rewards uses a **full new distillation
 checkpoint**, which carries `router_scales`:
 
