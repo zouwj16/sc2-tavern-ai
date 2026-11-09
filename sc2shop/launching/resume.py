@@ -171,6 +171,9 @@ def prepare(root, run, plan, hours=None, current_code=False, source=None, migrat
         retired = runtime/'sc2shop/gpu/rl_evaluation.py'
         if not distillation and retired.exists():retired.unlink()
     config = read(runtime/launch_config)
+    if not distillation:
+        from .gpu import bind_scenario_bank
+        bind_scenario_bank(config,runtime)
     if current_code:
         from sc2shop.rl.evaluation_sampling import default_budget
         if distillation:

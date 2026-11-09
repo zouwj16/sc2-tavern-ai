@@ -41,6 +41,15 @@ def check_seal(runtime):
     return read(runtime/'RUNTIME.json')['kind']
 
 
+def bind_scenario_bank(config, runtime):
+    """Use the new sealed copy on prepare/resume, not an old runtime's path."""
+    spec=config.get('scenario_reset')
+    if spec:
+        bank=Path(runtime)/'scenario-bank.pt'
+        if sha(bank)!=spec['sha256']:raise ValueError('Copied scenario bank checksum differs')
+        spec['bank']=str(bank)
+
+
 def jax_environment(root, runtime, config=None, base=None):
     """Process environment for JAX jobs; an optional isolated dependency directory is used when present.
 
@@ -141,7 +150,7 @@ def prepare_train(runtime, request, plan):
         if sha(bank)!=spec['sha256']:raise ValueError('Scenario bank checksum changed before launch')
         if not 0 < spec['probability'] <= .2:raise ValueError('Scenario resets cannot exceed 20%')
         shutil.copy2(bank,runtime/'scenario-bank.pt')
-        spec['bank']=str(runtime/'scenario-bank.pt');config['scenario_reset']=spec
+        config['scenario_reset']=spec;bind_scenario_bank(config,runtime)
     if stage:
         config.update(stage_continuation=True, initial_steps=checkpoint['steps'], initial_update=checkpoint['update'],
                       source_training_seconds=checkpoint['training_seconds'])
