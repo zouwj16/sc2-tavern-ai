@@ -33,3 +33,12 @@ def test_sale_bans_are_not_temporary_numeric_layers(rules):
     plan=empty_plan()
     plan['temporary']=[dict(id='ban',start_update=0,end_update=10,banned_card_sales=[76])]
     with pytest.raises(ValueError):normalize(plan,rules)
+
+
+def test_formal_scoring_removes_training_sale_bans(rules):
+    from sc2shop.rl.evaluation_scoring import permanent_scoring
+    plan=empty_plan();plan['permanent']['banned_card_sales']=[76]
+    doc,_=effective(normalize(plan,rules),0,rules)
+    result=permanent_scoring(dict(live_rules_effective=doc))
+    assert 'banned_card_sales' not in result['live_rules_effective']
+    assert doc['banned_card_sales']==[76]

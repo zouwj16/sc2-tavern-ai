@@ -19,6 +19,7 @@ def permanent_scoring(config):
     document = deepcopy(document)
     document.pop('card_race_multipliers',None)
     document.pop('card_multipliers',None)
+    document.pop('banned_card_sales',None)
     for key in ('reward_values', 'permanent_values'):
         document.setdefault(key, {}).update(UNIT_VALUES)
     for key in ('reward_parameters', 'permanent_reward_parameters'):
