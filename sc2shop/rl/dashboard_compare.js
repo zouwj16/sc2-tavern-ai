@@ -790,7 +790,7 @@ function renderHardware(){
   chips.push(['GPU '+gpu.index,isNum(gpu.percent)?fmt(gpu.percent,0)+'%':'—',details.filter(Boolean).join(' · ')]);
  }
  if(!h.gpus?.length)chips.push(['GPU','—','未读取到GPU数据']);
- if(isNum(h.ram_used_gb))chips.push(['内存',fmt(h.ram_used_gb,0)+' GB',isNum(h.ram_percent)?fmt(h.ram_percent,0)+'%':'',true]);
+ if(isNum(h.ram_used_gb))chips.push(['内存',fmt(h.ram_used_gb,0)+'/'+(isNum(h.ram_total_gb)?fmt(h.ram_total_gb,0):'—')+' GB',isNum(h.ram_percent)?fmt(h.ram_percent,0)+'%':'',true]);
  $('hw').innerHTML=chips.map(([k,v,title,opt])=>`<span class="hw-chip${opt?' opt':''}" title="${esc(title)}">${k}<b class="num">${v}</b></span>`).join('');
 }
 function renderConn(){
