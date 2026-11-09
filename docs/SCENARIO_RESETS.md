@@ -42,6 +42,30 @@ cache rows. Silently dropping or substituting the bank on continuation is reject
 
 ## Collection and validation
 
+### Prepared growth-card scenes
+
+`scripts/prepare_combo_scenes.py --root <data-root> --checkpoint <mixed-policy.pt>
+--output <private-bank-directory> --count 10000 --batch 1008` collects one safe
+decision at a uniformly selected round 6, 7 or 8 from each source episode.
+It adds one Shadow Army (114, pack 6) or Death Grip (118, pack 7) to a random
+empty reserve slot, only when that pack is already enabled. There is no tavern
+tier requirement. It preserves the source pack mask, board, resources and pool.
+These are synthetic extra copies; normal legal actions must deploy and grow them.
+
+Source episodes are split before balancing, with equal target-card counts in
+each bank and no training/validation source overlap. The script validates every
+injection, invalid-state rejection, reset restoration, sale masks and a legal
+policy rollout. Banks declare `reset_mode=prepared`: restoration adds no further
+cards and does not apply the Kerrigan-specific tier-six filter or injection.
+
+`configs/training/ppo_mixed_growth_scenes.json` uses the documented two-hour
+annealing schedule, 85% ordinary resets and 15% prepared scenes. Its initial
+`banned_card_sales=[114,118]` applies to all training worlds, both board and
+reserve. Formal evaluation retains ordinary starts and unrestricted actions.
+The private bank hash must match the generated receipt before launch.
+
+### Kerrigan scenes
+
 For the initial experiment, generate 10,000 independent source episodes with the
 registered Protoss policy using sampled actions. Choose a round uniformly from
 9–15 for each episode and capture one safe decision in that round. Filter to tier
