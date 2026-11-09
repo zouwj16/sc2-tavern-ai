@@ -90,12 +90,26 @@ def run(a):
             validation=int(validation.sum()),natural_queens=sum(x['natural_queen'] for x in summary),
             train_sha256=file_sha(a.output/'train.pt'),validation_sha256=file_sha(a.output/'validation.pt')))
     elif a.action=='probe':
+        from sc2shop.gpu.diagnostics import Inspector
+        inspector=Inspector(d,a.output/'kernels');W=inspector.layout['World'];D=inspector.layout['Card']
+        def classify(snapshot):
+            formed=sacrificed=False
+            for slot in range(1,8):
+                base=W['board']+slot*D['size']
+                scalar=lambda key:int(np.frombuffer(snapshot[base+D[key]:base+D[key]+4],dtype=np.int32)[0])
+                if not scalar('present') or scalar('template_id')!=76 or scalar('subtype')!=1 or scalar('behavior')!=4:continue
+                units=np.frombuffer(snapshot[base+D['units']:base+D['units']+2*scalar('unit_count')],dtype=np.uint16)
+                if d.metadata.units['KerriganChar'] not in units:continue
+                formed=True
+                offset=W['positions']+4*(d.metadata.positions['gv_献祭生命值']+slot)
+                sacrificed|=float(np.frombuffer(snapshot[offset:offset+4],dtype=np.float32)[0])>0
+            return formed,sacrificed
         results={}
         curriculum=ScenarioReset(d,a.bank,file_sha(a.bank),cache_size=a.batch) if a.bank else None
         for mode in ([1,2] if curriculum else [0]):
             for stochastic in (False,True):
                 torch.manual_seed(a.seed)
-                total=success=0
+                total=success=sacrificed=0;evidence=[]
                 for offset in range(0,a.count,d.batch):
                     reset(offset)
                     if curriculum:
@@ -104,14 +118,29 @@ def run(a):
                         curriculum.refresh(indices[:len(curriculum.bank)])
                         curriculum.apply(probability=1.,inject=mode)
                     seen=torch.zeros(d.batch,dtype=torch.bool,device='cuda')
+                    first_queen=torch.zeros_like(d.state)
+                    initial_worlds=d.state.clone()
+                    actions_history=torch.empty((4000,d.batch),dtype=torch.int64,device='cuda')
                     for tick in range(4000):
-                        d.advance(predict(stochastic),d.rewards,d.dones,autoreset=False)
-                        seen|=info(d,rows)[:,3]>0
+                        action=predict(stochastic);actions_history[tick]=action
+                        d.advance(action,d.rewards,d.dones,autoreset=False)
+                        queen=info(d,rows)[:,3]>0;first=queen&~seen
+                        first_queen[first]=d.state[first];seen|=queen
                         if tick%16==15 and bool(d.dones.all()):break
                     else:raise RuntimeError('Probe exceeded episode bound')
-                    valid=min(d.batch,a.count-offset);total+=valid;success+=int(seen[:valid].sum())
+                    valid=min(d.batch,a.count-offset);total+=valid
+                    indices=torch.nonzero(seen[:valid]).flatten()
+                    snapshots=first_queen[indices].cpu().numpy()
+                    for index,snapshot in zip(indices.tolist(),snapshots):
+                        formed,sac=classify(snapshot);success+=formed;sacrificed+=sac
+                        if formed and len(evidence)<16:
+                            evidence.append(dict(case=offset+index,initial=initial_worlds[index].cpu(),
+                                first_queen=torch.from_numpy(snapshot.copy()),actions=actions_history[:tick+1,index].cpu(),sacrificed=sac))
                 label=f'{mode}-'+('sample' if stochastic else 'argmax')
-                results[label]=dict(success=success,total=total,rate=success/total)
+                results[label]=dict(success=success,total=total,rate=success/total,sacrificed_queen=sacrificed,
+                    held_out_source_count=len(curriculum.host_bank) if curriculum else None,
+                    criterion='live template 76, subtype 1, QUEEN behavior, real KerriganChar unit')
+                if evidence:torch.save(evidence,a.output/(label+'-evidence.pt'))
                 atomic_json(a.output/'summary.json',results);print(json.dumps({label:results[label]}),flush=True)
     else:
         reset(0)
