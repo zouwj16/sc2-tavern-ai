@@ -4,7 +4,7 @@
 namespace tavern {
 constexpr int ACTIONS=65, OBS_TEMPLATES=31, OBS_UNITS=1400;
 constexpr int OBS_FLOATS=16+PLAYER_COUNT+POSITION_COUNT+HERO_FIELDS+28+7*95+80;
-struct TrainingRules { const float* weights; float scale,floor[TRAINING_ROUNDS],floor_coefficient; int turn_limit,freeze_end,shaping; uint64_t hero_mask; };
+struct TrainingRules { const float* weights; float scale,floor[TRAINING_ROUNDS],floor_coefficient; int turn_limit,freeze_end,shaping; uint64_t hero_mask; const unsigned char* banned_card_sales; };
 __device__ int next_hero(World& w,const TrainingRules& rules){
  uint64_t mask=rules.hero_mask;
  static_assert(HERO_COUNT<=64,"Hero selection mask supports at most 64 heroes");
@@ -20,6 +20,10 @@ __device__ void training_mask(const Engine& e,bool* mask,const TrainingRules& ru
   for(int a=0;a<ACTIONS;a++)mask[a]=a==0;return;
  }
  if(rules.freeze_end){bool goods=false;for(int s=1;s<=8;s++)goods|=w.shop[s]!=0;if(w.round==TRAINING_ROUNDS||!goods)mask[3]=false;}
+ if(rules.banned_card_sales){
+  for(int s=1;s<=7;s++){int id=w.board[s].template_id;if(w.board[s].present&&id>0&&id<TEMPLATE_COUNT&&rules.banned_card_sales[id])mask[19+s]=false;}
+  for(int s=9;s<=14;s++){int id=w.shop[s];if(id>0&&id<TEMPLATE_COUNT&&rules.banned_card_sales[id])mask[38+s]=false;}
+ }
 }
 __device__ float remaining_weight(const World& w,const TrainingRules& rules){float value=0;if(!w.done)for(int r=w.round;r<=TRAINING_ROUNDS;r++)value+=rules.weights[r-1];return value;}
 __device__ void initialize_episode(World& w,const StaticTables& t,uint64_t seed,uint64_t episode,int hero,int packs,int version){

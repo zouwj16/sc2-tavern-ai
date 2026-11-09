@@ -47,7 +47,8 @@ class StaticTables(C.Structure):
 class TrainingRules(C.Structure):
     _fields_ = [('weights', C.c_void_p), ('scale', C.c_float), ('floor', C.c_float * TRAINING_ROUNDS),
                 ('floor_coefficient', C.c_float), ('turn_limit', C.c_int),
-                ('freeze_end', C.c_int), ('shaping', C.c_int), ('hero_mask', C.c_uint64)]
+                ('freeze_end', C.c_int), ('shaping', C.c_int), ('hero_mask', C.c_uint64),
+                ('banned_card_sales', C.c_void_p)]
 
 
 def build(directory, tables, nvcc=None):
@@ -118,6 +119,8 @@ class DeviceStorage:
             raise ValueError('Hero scope must select at least one supported hero')
         self.batch = batch
         self.scenario_reset = None
+        self.banned_card_sales = ()
+        self.sale_ban_bitmap = None
         self.unit_encoding = unit_encoding
         self.group_actions = group_actions
         self.metadata = compile_tables()
@@ -207,6 +210,7 @@ class DeviceStorage:
         from .score_tables import compile_score_tables,card_reward_factors
         from sc2shop.native.rules import load_rules
         live=profile['live_rules_effective'];old=previous['live_rules_effective']
+        self.set_banned_card_sales(live.get('banned_card_sales',[]))
         def upload(name, array):
             self.tables[name].copy_(torch.as_tensor(array,device=self.state.device))
         if live.get('pool_copies')!=old.get('pool_copies'):
@@ -234,6 +238,21 @@ class DeviceStorage:
             self.weights.copy_(torch.tensor(score_weights(profile['round_score_weights']),device=self.state.device));reward_changed=True
         if reward_changed:
             self.rebase_reward()
+
+    def set_banned_card_sales(self, identities):
+        """Training-only mask edition; no world, RNG or model mutation."""
+        from sc2shop.native.live_rules import _operations
+        from sc2shop.native.rules import load_rules
+        identities=tuple(_operations({'banned_card_sales':identities},load_rules())['banned_card_sales'])
+        if identities==self.banned_card_sales:return
+        import torch
+        bitmap=np.zeros(len(self.metadata.arrays['templates']),dtype=np.uint8)
+        bitmap[list(identities)]=1
+        if self.sale_ban_bitmap is None:
+            self.sale_ban_bitmap=torch.zeros(len(bitmap),dtype=torch.uint8,device=self.state.device)
+        self.sale_ban_bitmap.copy_(torch.as_tensor(bitmap,device=self.state.device))
+        self.rules.banned_card_sales=self.sale_ban_bitmap.data_ptr() if identities else None
+        self.banned_card_sales=identities
 
     def rebase_reward(self):
         """Refresh potential after a scoring-only migration; worlds/RNG otherwise stay intact."""

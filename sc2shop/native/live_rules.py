@@ -28,10 +28,17 @@ def _operations(data,rules,temporary=False):
     keys={'card_pool_copies','unit_values','round_score_weights','reward_parameters','buff_coefficients','card_race_multipliers','card_multipliers'}|({'unit_multipliers'} if temporary else set())
     # Keep unused plans byte-for-byte compatible with saved episode editions.
     if not temporary and isinstance(data,dict) and 'hero_probabilities' in data:keys.add('hero_probabilities')
+    if not temporary and isinstance(data,dict) and 'banned_card_sales' in data:keys.add('banned_card_sales')
     if not isinstance(data,dict) or set(data)-keys:raise ValueError('Unknown rule operation')
     result={key:{} for key in keys}
     result['round_score_weights']=None
     for key,values in data.items():
+        if key=='banned_card_sales':
+            if not isinstance(values,list) or any(type(v) is not int or v<=0 or v not in rules.templates for v in values):
+                raise ValueError('banned_card_sales must be a list of existing integer template IDs')
+            if len(set(values))!=len(values):raise ValueError('Duplicate banned_card_sales ID')
+            result[key]=sorted(values)
+            continue
         if key=='buff_coefficients':
             from .buff_rewards import normalize as normalize_buffs
             result[key]=normalize_buffs(values,rules)
@@ -162,6 +169,7 @@ def effective(plan,update,rules):
     # Absent when unused, so documents without race guidance keep their digest.
     if races:result['card_race_multipliers']=races
     if cards:result['card_multipliers']=cards
+    if 'banned_card_sales' in plan['permanent']:result['banned_card_sales']=plan['permanent']['banned_card_sales']
     if plan['permanent'].get('hero_probabilities'):
         result['hero_probabilities']=plan['permanent']['hero_probabilities']
     result['revision']=digest(result)
@@ -171,7 +179,7 @@ def effective(plan,update,rules):
 def validate_effective(document,rules):
     keys={'version','plan_revision','plan_sha256','active_temporary','pool_copies','reward_values','permanent_values','round_score_weights','revision'}
     # Old active episode editions keep their exact document and digest on restore.
-    optional={'reward_parameters','permanent_reward_parameters','buff_coefficients','permanent_buff_coefficients','card_race_multipliers','card_multipliers','hero_probabilities'}
+    optional={'reward_parameters','permanent_reward_parameters','buff_coefficients','permanent_buff_coefficients','card_race_multipliers','card_multipliers','hero_probabilities','banned_card_sales'}
     if not isinstance(document,dict) or not keys<=set(document) or set(document)-keys-optional:raise ValueError('Invalid effective rule snapshot')
     if document['revision']!=digest({k:v for k,v in document.items() if k!='revision'}):raise ValueError('Rule snapshot digest mismatch')
     if type(document['version']) is not int or document['version']!=1 or type(document['plan_revision']) is not int or document['plan_revision']<0:
@@ -179,6 +187,7 @@ def validate_effective(document,rules):
     _operations(dict(card_pool_copies=document['pool_copies'],unit_values=document['reward_values'],round_score_weights=document['round_score_weights']),rules)
     _operations(dict(unit_values=document['permanent_values']),rules)
     if 'hero_probabilities' in document:_operations(dict(hero_probabilities=document['hero_probabilities']),rules)
+    if 'banned_card_sales' in document:_operations(dict(banned_card_sales=document['banned_card_sales']),rules)
     for key in ('reward_parameters','permanent_reward_parameters'):_operations(dict(reward_parameters=document.get(key,{})),rules)
     for key in ('buff_coefficients','permanent_buff_coefficients'):_operations(dict(buff_coefficients=document.get(key,{})),rules)
     _operations(dict(card_race_multipliers=document.get('card_race_multipliers',{}),

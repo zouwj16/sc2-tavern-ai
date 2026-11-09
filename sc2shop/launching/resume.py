@@ -73,8 +73,13 @@ def recovery_budget(run):
     kind = read(runtime/'RUNTIME.json')['kind']
     config = read(runtime/('configs/training/launch-distillation.json' if kind=='cuda-jax-distillation' else LAUNCH_CONFIG))
     saved = torch.load(run/'latest.pt', map_location='cpu', mmap=True, weights_only=False)
+    control=read(run/'training_control.json') if (run/'training_control.json').exists() else None
+    stop_receipt=run/'auto_recovery/user_stop.json'
+    if stop_receipt.exists():
+        stopped=read(stop_receipt)
+        if 'recovery_control' in stopped:control=stopped['recovery_control']
     return remaining_plan(config, saved, read(run/'status.json'),
-        read(run/'training_control.json') if (run/'training_control.json').exists() else None,
+        control,
         read(run/'resume_budget_clock.json') if (run/'resume_budget_clock.json').exists() else None)
 
 
@@ -277,8 +282,10 @@ def run_resumed(root, run, report):
 def stop(run, seconds=5):
     """Ask the learner to save, run its closing evaluation and exit at the next update."""
     if not alive(run): raise ValueError('Run is not training')
-    if (Path(run)/'auto_recovery').exists():
-        write(Path(run)/'auto_recovery/user_stop.json', dict(requested_at=time.time()))
+    control=Path(run)/'training_control.json'
+    (Path(run)/'auto_recovery').mkdir(exist_ok=True)
+    write(Path(run)/'auto_recovery/user_stop.json', dict(requested_at=time.time(),
+        recovery_control=read(control) if control.exists() else None))
     if (current_runtime(run)/'configs/training/launch-distillation.json').exists():
         from .distillation_stop import stop_saved
         return stop_saved(run)

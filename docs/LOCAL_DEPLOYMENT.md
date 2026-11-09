@@ -52,6 +52,35 @@ round-one resets. Collection, conditional probes and reset benchmarks share the
 maintained `scripts/scenario_curriculum.py` entry; scenario files are never public
 launch defaults or deployment assets.
 
+## Hot training sale bans
+
+CUDA PPO runs accept a permanent `banned_card_sales` list in `live_rules.json`.
+Use the maintained publisher on the GPU host; it preserves all other live rules:
+
+```bash
+python scripts/training/live_rules.py --run /path/to/run --ban-sales 76
+python scripts/training/live_rules.py --run /path/to/run --ban-sales 76,42 --validate-only
+python scripts/training/live_rules.py --run /path/to/run --ban-sales none
+python scripts/training/live_rules.py --run /path/to/run --status
+```
+
+IDs are existing integer card template IDs (76 is Kerrigan), not hero IDs.
+Each publication replaces the whole list. The learner polls every five seconds
+and applies it between PPO updates to **all training worlds**, including unfinished
+games and both ordinary and scenario resets. It masks board and reserve sales;
+deployment, sacrifice, fusion, mandatory choices and other actions retain their
+normal semantics. A transformed card with the same template ID is also covered.
+This is a training policy action restriction, not a change to the game engine or
+formal evaluation. Evaluation devices do not install the list; evaluation-rule
+publication rejects sale bans. The list is saved in full checkpoint live controls
+and reapplied on resume. It has no per-reset file access or per-step host transfer.
+
+Older immutable runtimes require one save/resume with `--current-code` before
+the first publication; subsequent list updates require no restart. A maintained
+stop records the pre-stop control plan so its shutdown deadline does not consume
+the remaining training budget on resume. Check `live_rules_status.json` and
+`live_rules_events.jsonl` for the applied list and exact update boundary.
+
 Student fine tuning with race-corrected rewards uses a **full new distillation
 checkpoint**, which carries `router_scales`:
 

@@ -26,6 +26,7 @@ def initial_plan(profile):
         round_score_weights=profile['round_score_weights'])
     for key in ('card_race_multipliers','card_multipliers'):
         if live.get(key):plan['permanent'][key]=dict(live[key])
+    if 'banned_card_sales' in live:plan['permanent']['banned_card_sales']=list(live['banned_card_sales'])
     return plan
 
 
@@ -99,7 +100,7 @@ class LiveControl:
             atomic_json(self.run/'gpu_rule_metadata.json',snapshot(self.profile,self.rules))
             atomic_json(self.run/'live_rules_status.json',dict(backend='cuda',plan_revision=self.plan['revision'],
                 desired=self.applied,update=update,error=self.error,next_schedule_update=self.next_change,
-                semantics='reward: PPO boundary; pool: next episode, existing pools unchanged'))
+                semantics='reward and sale bans: PPO boundary, all training worlds; pool: next episode, existing pools unchanged'))
             atomic_json(self.run/'training_control_status.json',dict(revision=self.control.plan['revision'],supported=self.supported,applied_at=time.time(),
                 parameters={k:self.profile.get(k) for k in self.supported if k!='deadline'},update=update,error=self.control.error))
 

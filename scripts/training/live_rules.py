@@ -18,6 +18,7 @@ def main():
     action.add_argument('--remove-temporary',metavar='ID')
     action.add_argument('--scale-first-seven', type=float, metavar='FACTOR')
     action.add_argument('--set-pool', metavar='CARD=COPIES')
+    action.add_argument('--ban-sales', metavar='ID,ID', help='Replace training sale-ban list; use none to clear')
     p.add_argument('--expected-revision', type=int)
     p.add_argument('--evaluation',action='store_true',help='Publish separate permanent evaluation scoring at event boundaries')
     p.add_argument('--validate-only',action='store_true');args=p.parse_args();run=args.run.resolve()
@@ -45,7 +46,10 @@ def main():
             raise ValueError('Live rules changed; re-read before publishing')
         archive=run/('evaluation_rules_editions' if args.evaluation else 'live_rules_editions')
         scaled = None
-        if args.set_pool is not None:
+        if args.ban_sales is not None:
+            new=copy.deepcopy(old)
+            new['permanent']['banned_card_sales']=[] if args.ban_sales=='none' else [int(v) for v in args.ban_sales.split(',')]
+        elif args.set_pool is not None:
             identity,copies=args.set_pool.split('=',1)
             if any(identity in layer['card_pool_copies'] for layer in old['temporary']):
                 raise ValueError('Target card has a temporary override')
@@ -79,6 +83,8 @@ def main():
             if args.input.stat().st_size>262144:raise ValueError('Live rules exceed 256 KiB')
             new=read(args.input)
         new=copy.deepcopy(new);new['revision']=old['revision']+1;new=normalize(new,rules)
+        if new['permanent'].get('banned_card_sales') and (args.evaluation or config.get('backend')!='cuda-jax-ppo'):
+            raise ValueError('Sale bans require the CUDA PPO training runtime; formal evaluation remains unrestricted')
         if args.evaluation:
             if new['temporary'] or new['permanent'].get('card_pool_copies') or new['permanent'].get('hero_probabilities'):
                 raise ValueError('Evaluation scoring uses permanent values and the formal pool; no training-step schedules or hero sampling overrides')
@@ -95,7 +101,7 @@ def main():
                 if not file.exists():atomic(file,edition)
             atomic(path,new)
         report=dict(passed=True,published=not args.validate_only,revision=new['revision'],sha256=digest(new),
-            control=str(path),activation='next evaluation event' if args.evaluation else 'next episode after the learner update boundary',plan=new)
+            control=str(path),activation='next evaluation event' if args.evaluation else 'sale bans/rewards: next learner update boundary; pools: next episode',plan=new)
         if scaled is not None:report['scaled_round_weights']=scaled
         print(json.dumps(report,ensure_ascii=False,indent=2))
 
