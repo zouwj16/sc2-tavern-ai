@@ -14,6 +14,7 @@ def main():
     p.add_argument('--output',type=Path,required=True)
     p.add_argument('--bank',type=Path)
     p.add_argument('--evidence',type=Path)
+    p.add_argument('--injection-count',type=int,choices=[1,2],help='conditional probe only; default tests both')
     p.add_argument('--count',type=int,default=10000)
     p.add_argument('--batch',type=int,default=1024)
     p.add_argument('--seed',type=int,default=202611090)
@@ -107,10 +108,10 @@ def run(a):
             return formed,sacrificed
         results={}
         curriculum=ScenarioReset(d,a.bank,file_sha(a.bank),cache_size=a.batch) if a.bank else None
-        for mode in ([1,2] if curriculum else [0]):
+        for mode in ([a.injection_count] if curriculum and a.injection_count else [1,2] if curriculum else [0]):
             for stochastic in (False,True):
                 torch.manual_seed(a.seed)
-                total=success=sacrificed=0;evidence=[]
+                total=success=sacrificed=0;evidence=[];reserve_audit=[]
                 for offset in range(0,a.count,d.batch):
                     reset(offset)
                     if curriculum:
@@ -121,15 +122,43 @@ def run(a):
                     seen=torch.zeros(d.batch,dtype=torch.bool,device='cuda')
                     first_queen=torch.zeros_like(d.state)
                     initial_worlds=d.state.clone()
+                    if mode:
+                        words=d.state.view(torch.int32)
+                        injected_ids=words[:,W['next_shop_id']//4,None].clone()-torch.arange(mode,device='cuda')[None,:]
+                        sold=torch.zeros((d.batch,mode),dtype=torch.bool,device='cuda')
+                        played=torch.zeros_like(sold);early_sold=torch.zeros_like(sold)
+                        board_sales=torch.zeros(d.batch,dtype=torch.int32,device='cuda')
                     actions_history=torch.empty((4000,d.batch),dtype=torch.int64,device='cuda')
                     for tick in range(4000):
                         action=predict(stochastic);actions_history[tick]=action
+                        if mode:
+                            alive=words[:,W['done']//4]==0
+                            shop_ids=words[:,W['shop_ids']//4:W['shop_ids']//4+15]
+                            sell_id=shop_ids.gather(1,(action-38).clamp(0,14)[:,None])
+                            play_id=shop_ids.gather(1,(action-32).clamp(0,14)[:,None])
+                            selling=(alive&(action>=47)&(action<53))[:,None]&(sell_id==injected_ids)
+                            sold|=selling
+                            if tick<10:early_sold|=selling
+                            played|=(alive&(action>=41)&(action<47))[:,None]&(play_id==injected_ids)
+                            board_column=W['board']//4+(action-19).clamp(0,7)*(D['size']//4)+D['template_id']//4
+                            board_sales+=(alive&(action>=20)&(action<27)&(words.gather(1,board_column[:,None]).squeeze(1)==76)).int()
                         d.advance(action,d.rewards,d.dones,autoreset=False)
                         queen=info(d,rows)[:,3]>0;first=queen&~seen
                         first_queen[first]=d.state[first];seen|=queen
                         if tick%16==15 and bool(d.dones.all()):break
                     else:raise RuntimeError('Probe exceeded episode bound')
                     valid=min(d.batch,a.count-offset);total+=valid
+                    if mode:
+                        held=(words[:,W['shop_ids']//4+9:W['shop_ids']//4+15,None]==injected_ids[:,None,:]).any(1)
+                        reserve_audit.append(dict(injected=valid*mode,sold_cards=int(sold[:valid].sum()),
+                            any_sold_games=int(sold[:valid].any(1).sum()),all_sold_games=int(sold[:valid].all(1).sum()),
+                            sold_within_10_actions=int(early_sold[:valid].sum()),
+                            played_cards=int(played[:valid].sum()),any_played_games=int(played[:valid].any(1).sum()),
+                            both_played_games=int(played[:valid].all(1).sum()),still_reserved_cards=int(held[:valid].sum()),
+                            any_still_reserved_games=int(held[:valid].any(1).sum()),
+                            other_disappeared_cards=int((~sold[:valid]&~played[:valid]&~held[:valid]).sum()),
+                            kerrigan_board_sale_events=int(board_sales[:valid].sum()),
+                            any_kerrigan_board_sale_games=int((board_sales[:valid]>0).sum())))
                     indices=torch.nonzero(seen[:valid]).flatten()
                     snapshots=first_queen[indices].cpu().numpy()
                     for index,snapshot in zip(indices.tolist(),snapshots):
@@ -141,6 +170,9 @@ def run(a):
                 results[label]=dict(success=success,total=total,rate=success/total,sacrificed_queen=sacrificed,
                     held_out_source_count=len(curriculum.host_bank) if curriculum else None,
                     criterion='live template 76, subtype 1, QUEEN behavior, real KerriganChar unit')
+                if reserve_audit:
+                    results[label]['reserve_audit']={k:sum(row[k] for row in reserve_audit) for k in reserve_audit[0]}
+                    results[label]['reserve_audit']['scope']='Injected reserve copies tracked by unique shop ID; played counts attempts; board sales include any template-76 card'
                 if evidence:torch.save(evidence,a.output/(label+'-evidence.pt'))
                 atomic_json(a.output/'summary.json',results);print(json.dumps({label:results[label]}),flush=True)
     elif a.action=='replay':
