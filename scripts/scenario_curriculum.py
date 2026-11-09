@@ -8,11 +8,12 @@ sys.path.insert(0,str(ROOT))
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('action',choices=['collect','probe','benchmark'])
+    p.add_argument('action',choices=['collect','probe','benchmark','replay'])
     p.add_argument('--root',type=Path,required=True)
     p.add_argument('--checkpoint',type=Path,required=True)
     p.add_argument('--output',type=Path,required=True)
     p.add_argument('--bank',type=Path)
+    p.add_argument('--evidence',type=Path)
     p.add_argument('--count',type=int,default=10000)
     p.add_argument('--batch',type=int,default=1024)
     p.add_argument('--seed',type=int,default=202611090)
@@ -142,6 +143,20 @@ def run(a):
                     criterion='live template 76, subtype 1, QUEEN behavior, real KerriganChar unit')
                 if evidence:torch.save(evidence,a.output/(label+'-evidence.pt'))
                 atomic_json(a.output/'summary.json',results);print(json.dumps({label:results[label]}),flush=True)
+    elif a.action=='replay':
+        if a.batch!=1 or a.evidence is None:raise ValueError('Replay requires --batch 1 --evidence FILE')
+        records=torch.load(a.evidence,map_location='cpu',weights_only=False)
+        replayed=[]
+        for record in records:
+            d.state[0].copy_(record['initial'])
+            for tick,action in enumerate(record['actions'].tolist()):
+                if not bool(d.observe()[3][0,action]):raise ValueError(f'Illegal recorded action at {tick}')
+                d.advance(torch.tensor([action],device='cuda',dtype=torch.int64),d.rewards,d.dones,autoreset=False)
+                if int(info(d,rows)[0,3]):
+                    if not torch.equal(d.state[0].cpu(),record['first_queen']):raise ValueError('First-queen state differs on replay')
+                    replayed.append(dict(case=record['case'],actions_until_queen=tick+1,exact_state=True));break
+            else:raise ValueError('Recorded trace did not form a queen')
+        atomic_json(a.output/'summary.json',dict(passed=True,replayed=replayed));print(json.dumps(replayed),flush=True)
     else:
         reset(0)
         curriculum=ScenarioReset(d,a.bank,file_sha(a.bank),cache_size=1024)
