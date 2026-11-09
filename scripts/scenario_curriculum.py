@@ -15,12 +15,14 @@ def main():
     p.add_argument('--bank',type=Path)
     p.add_argument('--evidence',type=Path)
     p.add_argument('--injection-count',type=int,choices=[1,2],help='conditional probe only; default tests both')
+    p.add_argument('--ban-sales',type=int,nargs='+',help='Explicit constrained probe only; default evaluation permits sales')
     p.add_argument('--count',type=int,default=10000)
     p.add_argument('--batch',type=int,default=1024)
     p.add_argument('--seed',type=int,default=202611090)
     p.add_argument('--gpu',type=int)
     p.add_argument('--profile',default='configs/training/ppo.json')
     a=p.parse_args()
+    if a.ban_sales and a.action!='probe':p.error('--ban-sales is only supported for labelled probes')
     from sc2shop.launching.resources import inspect_host,choose,reserve
     plan=choose(inspect_host(lock_root=a.root),'train',None if a.gpu is None else [a.gpu])
     with reserve(a.root,plan):
@@ -47,6 +49,7 @@ def run(a):
     profile['gpu_observation_encoding']=ck['architecture']['observation_encoding']
     if 'policy_descriptors' in ck['architecture']:profile['policy_descriptors']=ck['architecture']['policy_descriptors']
     d=DeviceStorage(a.batch,a.output/'kernels',pool_copies=profile['live_rules_effective']['pool_copies'],**device_options(profile))
+    if a.ban_sales:d.set_banned_card_sales(a.ban_sales)
     learner=DistillationLearner(student(d,ck['architecture']))
     learner.restore({'params':ck.get('jax_learner',{}).get('params',ck['model'])})
     rows=torch.empty((d.batch,8),dtype=torch.int32,device='cuda')
@@ -59,7 +62,7 @@ def run(a):
         d.reset(torch.as_tensor(seeds,device='cuda'),torch.tensor(balanced_heroes(profile,d.batch),dtype=torch.int32,device='cuda'),
                 torch.tensor([sum(1<<p for p in default_packs(int(s))) for s in seeds],dtype=torch.int32,device='cuda'))
     identity=dict(checkpoint=str(a.checkpoint),checkpoint_sha256=file_sha(a.checkpoint),seed=a.seed,
-                  schema=schema(d),world_bytes=d.state_bytes,profile=profile)
+                  schema=schema(d),world_bytes=d.state_bytes,profile=profile,banned_card_sales=list(d.banned_card_sales))
     atomic_json(a.output/'identity.json',identity)
     if a.action=='collect':
         batches=[];source_ids=[];summary=[]
