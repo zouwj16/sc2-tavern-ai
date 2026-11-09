@@ -11,7 +11,13 @@ from pathlib import Path
 
 
 def read(path): return json.loads(Path(path).read_text('utf8'))
-def sha(path): return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+def sha(path):
+    # Scenario banks can be much larger than policy checkpoints. Hashing a
+    # sealed runtime must not allocate another whole bank in host memory.
+    digest=hashlib.sha256()
+    with Path(path).open('rb') as stream:
+        for chunk in iter(lambda:stream.read(8*1024*1024),b''):digest.update(chunk)
+    return digest.hexdigest()
 
 
 def write(path, value):
