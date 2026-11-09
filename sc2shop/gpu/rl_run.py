@@ -105,6 +105,10 @@ def run(runtime,config):
     torch.manual_seed(config['seed'])
     env=DeviceStorage(config['batch'],root/'cache'/folder.name/'kernels',
         pool_copies=profile['live_rules_effective']['pool_copies'],**device_options(profile))
+    if config.get('scenario_reset'):
+        from .scenarios import ScenarioReset
+        spec=config['scenario_reset']
+        env.scenario_reset=ScenarioReset(env,spec['bank'],spec['sha256'],spec['probability'],spec.get('cache_size',1024))
     seeds=np.arange(env.batch,dtype=np.int64)+config['seed']
     env.reset(torch.as_tensor(seeds,device='cuda'),torch.tensor(balanced_heroes(profile,env.batch),device='cuda',dtype=torch.int32),
         torch.tensor([sum(1<<p for p in default_packs(int(s))) for s in seeds],device='cuda',dtype=torch.int32))
@@ -274,6 +278,9 @@ def run(runtime,config):
                     samples_per_second=count/(finished-start),sampling_samples_per_second=count/(sampled-start),
                     optimizer_samples_per_second=diagnostics['optimizer_samples']/(finished-sampled),
                     sampling_seconds=sampled-start,learning_seconds=finished-sampled,**before,**diagnostics)
+                if env.scenario_reset is not None:
+                    row['scenario_reset']=env.scenario_reset.report()
+                    atomic_json(folder/'scenario_reset_status.json',row['scenario_reset'])
                 append_json(folder/'metrics.jsonl',row);print(json.dumps(row),flush=True);last_log=now
             if (budget.due(trainer.updates,budget.checkpoint) if budget else first or now-last_save>=profile['checkpoint_seconds']):save_full();last_save=now
             if not warming and (budget.due(trainer.updates,budget.evaluation) if budget else now-last_eval>=profile['evaluation_seconds']):

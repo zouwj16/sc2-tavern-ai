@@ -117,6 +117,7 @@ class DeviceStorage:
         if not isinstance(hero_mask,int) or not 0 < hero_mask < (1<<len(HERO_NAMES)):
             raise ValueError('Hero scope must select at least one supported hero')
         self.batch = batch
+        self.scenario_reset = None
         self.unit_encoding = unit_encoding
         self.group_actions = group_actions
         self.metadata = compile_tables()
@@ -253,6 +254,7 @@ class DeviceStorage:
     def reset(self, seeds, heroes, packs):
         self.library.reset_full_batch(self.state.data_ptr(), C.byref(self.arguments), C.byref(self.rules),
             seeds.data_ptr(), heroes.data_ptr(), packs.data_ptr(), self.batch, self.stream())
+        if self.scenario_reset is not None:self.scenario_reset.apply()
         return self.observe()
 
     def observe(self, output=None):
@@ -279,6 +281,7 @@ class DeviceStorage:
         self.library.step_batch(self.state.data_ptr(), C.byref(self.arguments), C.byref(self.rules),
             actions.data_ptr(), rewards.data_ptr(), dones.data_ptr(), self.metrics.data_ptr(),
             self.batch, autoreset, order.data_ptr() if order is not None else 0, self.stream())
+        if autoreset and self.scenario_reset is not None:self.scenario_reset.apply(dones)
 
     def step(self, actions, *, output=None, autoreset=True):
         self.advance(actions,self.rewards,self.dones,autoreset=autoreset)

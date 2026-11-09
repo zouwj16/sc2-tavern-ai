@@ -99,6 +99,7 @@ class Trainer:
 
     @torch.no_grad()
     def collect(self, *, argmax=False, profile=None):
+        if self.env.scenario_reset is not None:self.env.scenario_reset.refresh()
         recorder=getattr(self,'fault_recorder',None)
         operation=lambda name,step:recorder.operation(name,rollout_step=step) if recorder else nullcontext()
         for i in range(self.horizon):
@@ -165,9 +166,13 @@ class Trainer:
         return loss.detach()
 
     def checkpoint(self, *, device_worlds=False):
-        return dict(model=self.model.state_dict(), optimizer=self.optimizer.state_dict(),
+        result = dict(model=self.model.state_dict(), optimizer=self.optimizer.state_dict(),
                     worlds=self.env.state if device_worlds else self.env.state.cpu(), updates=self.updates, steps=self.steps,
                     torch_rng=torch.get_rng_state(), cuda_rng=torch.cuda.get_rng_state(self.env.state.device))
+        if self.env.scenario_reset is not None:
+            result['scenario_reset']=dict(sha256=self.env.scenario_reset.sha256,stats=self.env.scenario_reset.stats.clone(),
+                indices=self.env.scenario_reset.indices.clone())
+        return result
 
     def restore(self, checkpoint):
         self.learning_graph = None
@@ -177,3 +182,11 @@ class Trainer:
         self.updates, self.steps = checkpoint['updates'], checkpoint['steps']
         torch.set_rng_state(checkpoint['torch_rng'].cpu())
         torch.cuda.set_rng_state(checkpoint['cuda_rng'].cpu(), self.env.state.device)
+        if self.env.scenario_reset is not None:
+            saved=checkpoint.get('scenario_reset')
+            if saved is None or saved['sha256']!=self.env.scenario_reset.sha256:
+                raise ValueError('Continuation must retain the same scenario bank')
+            self.env.scenario_reset.stats.copy_(saved['stats'])
+            self.env.scenario_reset.refresh(saved['indices'])
+        elif checkpoint.get('scenario_reset'):
+            raise ValueError('Cannot silently drop the reset curriculum on resume')

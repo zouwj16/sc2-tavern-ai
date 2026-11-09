@@ -128,6 +128,14 @@ def prepare_train(runtime, request, plan):
         architecture=checkpoint['architecture'])
     if request.get('jax_deps'): config['jax_deps'] = request['jax_deps']
     config['evaluation_episodes'] = episodes
+    if config.get('scenario_reset'):
+        import shutil
+        spec=dict(config['scenario_reset']);bank=Path(spec['bank'])
+        if not bank.is_absolute():bank=Path(request['root'])/bank
+        if sha(bank)!=spec['sha256']:raise ValueError('Scenario bank checksum changed before launch')
+        if not 0 < spec['probability'] <= .2:raise ValueError('Scenario resets cannot exceed 20%')
+        shutil.copy2(bank,runtime/'scenario-bank.pt')
+        spec['bank']=str(runtime/'scenario-bank.pt');config['scenario_reset']=spec
     if stage:
         config.update(stage_continuation=True, initial_steps=checkpoint['steps'], initial_update=checkpoint['update'],
                       source_training_seconds=checkpoint['training_seconds'])

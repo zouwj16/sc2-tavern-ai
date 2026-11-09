@@ -1,0 +1,156 @@
+"""Collect private reset banks, benchmark resets, and measure conditional queen formation."""
+import argparse,json,os,sys,time
+from pathlib import Path
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT))
+
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('action',choices=['collect','probe','benchmark'])
+    p.add_argument('--root',type=Path,required=True)
+    p.add_argument('--checkpoint',type=Path,required=True)
+    p.add_argument('--output',type=Path,required=True)
+    p.add_argument('--bank',type=Path)
+    p.add_argument('--count',type=int,default=10000)
+    p.add_argument('--batch',type=int,default=1024)
+    p.add_argument('--seed',type=int,default=202611090)
+    p.add_argument('--gpu',type=int)
+    p.add_argument('--profile',default='configs/training/ppo.json')
+    a=p.parse_args()
+    from sc2shop.launching.resources import inspect_host,choose,reserve
+    plan=choose(inspect_host(lock_root=a.root),'train',None if a.gpu is None else [a.gpu])
+    with reserve(a.root,plan):
+        os.environ['CUDA_VISIBLE_DEVICES']=plan['gpus'][0]['uuid']
+        os.sched_setaffinity(0,set(plan['learner_cpus']))
+        run(a)
+
+
+def run(a):
+    import torch,numpy as np,jax
+    from sc2shop.launching.gpu import training_profile
+    from sc2shop.gpu.runtime import DeviceStorage
+    from sc2shop.gpu.evaluation import device_options
+    from sc2shop.gpu.distillation import student,DistillationLearner
+    from sc2shop.gpu.hero_scope import balanced_heroes,prepare_hero_slots
+    from sc2shop.gpu.scenarios import info,schema,file_sha,ScenarioReset
+    from sc2shop.native.rules import default_packs
+    from sc2shop.rl.monitoring import atomic_json
+    torch.set_num_threads(2);torch.manual_seed(a.seed)
+    a.output.mkdir(parents=True,exist_ok=True)
+    profile=training_profile(json.loads((ROOT/a.profile).read_text('utf8')))
+    ck=torch.load(a.checkpoint,map_location='cpu',weights_only=False)
+    ck,_=prepare_hero_slots(ck)
+    profile['gpu_observation_encoding']=ck['architecture']['observation_encoding']
+    if 'policy_descriptors' in ck['architecture']:profile['policy_descriptors']=ck['architecture']['policy_descriptors']
+    d=DeviceStorage(a.batch,a.output/'kernels',pool_copies=profile['live_rules_effective']['pool_copies'],**device_options(profile))
+    learner=DistillationLearner(student(d,ck['architecture']))
+    learner.restore({'params':ck.get('jax_learner',{}).get('params',ck['model'])})
+    rows=torch.empty((d.batch,8),dtype=torch.int32,device='cuda')
+    def predict(stochastic):
+        obs=d.observe()
+        logits=torch.utils.dlpack.from_dlpack(learner.predict(learner.params,*(jax.dlpack.from_dlpack(t) for t in obs))[0])
+        return torch.multinomial(logits.softmax(-1),1).squeeze(-1) if stochastic else logits.argmax(-1)
+    def reset(offset):
+        seeds=np.arange(d.batch,dtype=np.int64)+a.seed+offset
+        d.reset(torch.as_tensor(seeds,device='cuda'),torch.tensor(balanced_heroes(profile,d.batch),dtype=torch.int32,device='cuda'),
+                torch.tensor([sum(1<<p for p in default_packs(int(s))) for s in seeds],dtype=torch.int32,device='cuda'))
+    identity=dict(checkpoint=str(a.checkpoint),checkpoint_sha256=file_sha(a.checkpoint),seed=a.seed,
+                  schema=schema(d),world_bytes=d.state_bytes,profile=profile)
+    atomic_json(a.output/'identity.json',identity)
+    if a.action=='collect':
+        batches=[];source_ids=[];summary=[]
+        for offset in range(0,a.count,d.batch):
+            reset(offset);target=torch.as_tensor(np.random.default_rng(a.seed+offset).integers(9,16,d.batch),device='cuda')
+            captured=torch.zeros(d.batch,dtype=torch.bool,device='cuda');snapshots=torch.zeros_like(d.state)
+            queens=torch.zeros(d.batch,dtype=torch.bool,device='cuda');selected_tier=torch.zeros(d.batch,dtype=torch.int32,device='cuda')
+            for tick in range(4000):
+                x=info(d,rows);queens|=x[:,3]>0
+                take=(x[:,0]==target)&(x[:,2]==1)&~captured
+                snapshots[take]=d.state[take];selected_tier[take]=x[take,1];captured|=take
+                d.advance(predict(True),d.rewards,d.dones,autoreset=False)
+                if tick%16==15 and bool(d.dones.all()):break
+            else:raise RuntimeError('Collection exceeded the episode bound')
+            valid=min(d.batch,a.count-offset)
+            keep=(captured&(selected_tier==6)).cpu();keep[valid:]=False
+            ids=np.flatnonzero(keep.numpy())+offset
+            batches.append(snapshots[keep.to('cuda')].cpu());source_ids.extend(ids.tolist())
+            row=dict(generated=min(offset+d.batch,a.count),eligible=sum(len(b) for b in batches),
+                     natural_queen=int(queens[:valid].sum()),games=valid,ticks=tick+1)
+            summary.append(row);atomic_json(a.output/'progress.json',dict(batches=summary));print(json.dumps(row),flush=True)
+        worlds=torch.cat(batches);ids=torch.tensor(source_ids)
+        # Split by source episode before any injections or repeated resets.
+        validation=(ids%5==0)
+        for name,mask in [('train',~validation),('validation',validation)]:
+            if not int(mask.sum()):raise ValueError('No scenes in '+name)
+            torch.save(dict(worlds=worlds[mask].contiguous(),schema=schema(d),source_ids=ids[mask],
+                source=identity,selection='one safe decision in a random round 9..15, then tier==6',split=name),a.output/(name+'.pt'))
+        atomic_json(a.output/'summary.json',dict(generated=a.count,eligible=len(worlds),train=int((~validation).sum()),
+            validation=int(validation.sum()),natural_queens=sum(x['natural_queen'] for x in summary),
+            train_sha256=file_sha(a.output/'train.pt'),validation_sha256=file_sha(a.output/'validation.pt')))
+    elif a.action=='probe':
+        results={}
+        curriculum=ScenarioReset(d,a.bank,file_sha(a.bank),cache_size=a.batch) if a.bank else None
+        for mode in ([1,2] if curriculum else [0]):
+            for stochastic in (False,True):
+                torch.manual_seed(a.seed)
+                total=success=0
+                for offset in range(0,a.count,d.batch):
+                    reset(offset)
+                    if curriculum:
+                        # Independent source split; same sampled sources and injection RNG for both policies.
+                        indices=(torch.arange(d.batch)+offset)%len(curriculum.host_bank)
+                        curriculum.refresh(indices[:len(curriculum.bank)])
+                        curriculum.apply(probability=1.,inject=mode)
+                    seen=torch.zeros(d.batch,dtype=torch.bool,device='cuda')
+                    for tick in range(4000):
+                        d.advance(predict(stochastic),d.rewards,d.dones,autoreset=False)
+                        seen|=info(d,rows)[:,3]>0
+                        if tick%16==15 and bool(d.dones.all()):break
+                    else:raise RuntimeError('Probe exceeded episode bound')
+                    valid=min(d.batch,a.count-offset);total+=valid;success+=int(seen[:valid].sum())
+                label=f'{mode}-'+('sample' if stochastic else 'argmax')
+                results[label]=dict(success=success,total=total,rate=success/total)
+                atomic_json(a.output/'summary.json',results);print(json.dumps({label:results[label]}),flush=True)
+    else:
+        reset(0)
+        curriculum=ScenarioReset(d,a.bank,file_sha(a.bank),cache_size=1024)
+        result={}
+        def timed(fn,repeats=40):
+            for _ in range(3):fn()
+            torch.cuda.synchronize();start=time.perf_counter()
+            for _ in range(repeats):fn()
+            torch.cuda.synchronize();return (time.perf_counter()-start)*1000/repeats
+        # Benchmark excludes policy inference, includes reset+observation and host cache gather/copy separately.
+        seeds=torch.arange(d.batch,device='cuda',dtype=torch.int64)+a.seed
+        heroes=torch.tensor(balanced_heroes(profile,d.batch),device='cuda',dtype=torch.int32)
+        packs=torch.tensor([sum(1<<p for p in default_packs(a.seed+i)) for i in range(d.batch)],device='cuda',dtype=torch.int32)
+        fn=lambda:d.reset(seeds,heroes,packs)
+        result['normal_reset_ms']=timed(fn)
+        before=d.state.clone();obs=tuple(x.clone() for x in d.observe())
+        curriculum.apply(probability=0.)
+        assert torch.equal(before,d.state),'Zero-probability reset changed state'
+        assert all(torch.equal(x,y) for x,y in zip(obs,d.observe()))
+        selected=torch.empty(d.batch,dtype=torch.int32,device='cuda')
+        curriculum.apply(probability=1.,selected=selected)
+        x=info(d,rows).cpu();assert bool((x[:,1]==6).all()) and bool(((x[:,6]>=0)&(x[:,7]==0)).all())
+        assert bool(torch.isfinite(d.observe()[0]).all())
+        # Repeated restore, fresh random future, and reset-only gating are all independently checked.
+        snapshot=d.state.clone();curriculum.apply(torch.zeros(d.batch,dtype=torch.bool,device='cuda'))
+        assert torch.equal(snapshot,d.state),'Nonterminal world was overwritten'
+        d.scenario_reset=curriculum
+        result['mixed_reset_ms']=timed(fn)
+        result['cache_refresh_ms']=timed(curriculum.refresh)
+        action=torch.zeros(d.batch,dtype=torch.int64,device='cuda')
+        def rollout():
+            if d.scenario_reset:d.scenario_reset.refresh()
+            for _ in range(64):d.advance(action,d.rewards,d.dones);d.observe()
+        d.scenario_reset=None;fn();result['normal_endturn_rollout_ms']=timed(rollout,10)
+        d.scenario_reset=curriculum;fn();result['mixed_endturn_rollout_ms']=timed(rollout,10)
+        result.update(curriculum.report(),batch=d.batch,checks_passed=True,
+                      benchmark='64-step all-end-turn stress, includes host cache refill; not PPO throughput')
+        atomic_json(a.output/'summary.json',result);print(json.dumps(result),flush=True)
+
+
+if __name__=='__main__':main()
