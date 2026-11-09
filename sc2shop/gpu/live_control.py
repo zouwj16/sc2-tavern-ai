@@ -99,6 +99,7 @@ class LiveControl:
             atomic_json(self.run/'config.json',dict(self.profile,backend='cuda-jax-ppo',training_kind='ppo'))
             atomic_json(self.run/'gpu_rule_metadata.json',snapshot(self.profile,self.rules))
             atomic_json(self.run/'live_rules_status.json',dict(backend='cuda',plan_revision=self.plan['revision'],
+                applied_banned_card_sales=list(self.trainer.env.banned_card_sales),
                 desired=self.applied,update=update,error=self.error,next_schedule_update=self.next_change,
                 semantics='reward and sale bans: PPO boundary, all training worlds; pool: next episode, existing pools unchanged'))
             atomic_json(self.run/'training_control_status.json',dict(revision=self.control.plan['revision'],supported=self.supported,applied_at=time.time(),
