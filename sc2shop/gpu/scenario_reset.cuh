@@ -33,15 +33,22 @@ __global__ void scenario_reset_kernel(World* worlds,const World* bank,int count,
   // Keep the target episode's identity, and give copies independent future RNG.
   w.seed=seed;w.episode=episode;w.rule_version=version;
   curand_init(seed^0xd1b54a32d192ed03ULL,episode,0,&w.rng);
-  int amount=inject?inject:randint(w,1,2),slots[6],free=0;
+  int amount=inject<0?0:inject?inject:randint(w,1,2),slots[6],free=0;
   for(int s=9;s<15;s++)if(!w.shop[s])slots[free++]=s;
   for(int j=0;j<amount&&free;j++){int k=bounded(w,free);set_good(w,slots[k],76);slots[k]=slots[--free];}
   // These are explicit synthetic extra copies, not purchases or pool draws.
-  if(stats)atomicAdd(stats+1+amount,1ULL);
+  if(stats&&amount)atomicAdd(stats+1+amount,1ULL);
   w.potential=rules.shaping?remaining_weight(w,rules)*Engine{w,t}.reward_score()/rules.scale:0;
  }
 }
 extern "C" void scenario_reset(void* worlds,void* bank,int count,void* reset,int n,StaticTables* tables,
  TrainingRules* rules,float probability,void* stats,void* selected,int inject,void* stream){
  scenario_reset_kernel<<<n,32,0,(cudaStream_t)stream>>>((World*)worlds,(World*)bank,count,(bool*)reset,n,*tables,*rules,probability,(unsigned long long*)stats,(int*)selected,inject);
+}
+__global__ void prepared_scene_valid_kernel(const World* worlds,bool* valid,int n){
+ int i=blockIdx.x*blockDim.x+threadIdx.x;if(i>=n)return;const World& w=worlds[i];
+ valid[i]=!w.done&&!pending(w)&&w.round>=1&&w.round<=TRAINING_ROUNDS&&w.player[P_TIER]>=1&&w.player[P_TIER]<=6;
+}
+extern "C" void prepared_scene_valid(void* worlds,void* valid,int n,void* stream){
+ prepared_scene_valid_kernel<<<(n+127)/128,128,0,(cudaStream_t)stream>>>((World*)worlds,(bool*)valid,n);
 }

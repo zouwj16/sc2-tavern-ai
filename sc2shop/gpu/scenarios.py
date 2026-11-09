@@ -38,6 +38,8 @@ class ScenarioReset:
         path=Path(path)
         if file_sha(path)!=sha256: raise ValueError('Scenario bank checksum changed')
         saved=torch.load(path,map_location='cpu',weights_only=False,mmap=True)
+        self.reset_mode=saved.get('reset_mode','kerrigan-reserve')
+        if self.reset_mode not in ('kerrigan-reserve','prepared'):raise ValueError('Unknown scenario reset mode')
         if saved['schema']!=schema(device): raise ValueError('Scenario World schema mismatch; recollect the bank')
         from .hero_scope import hero_mask
         source_profile=saved['source']['profile']
@@ -64,10 +66,14 @@ class ScenarioReset:
         bind(device)
         # Validate on GPU once, before graph capture/training, with the same predicates as collection.
         rows=torch.empty((len(self.bank),8),dtype=torch.int32,device=device.state.device)
+        valid=torch.empty(len(self.bank),dtype=torch.bool,device=device.state.device)
+        device.library.prepared_scene_valid.argtypes=[C.c_void_p,C.c_void_p,C.c_int,C.c_void_p]
         for start in range(0,len(worlds),len(self.bank)):
             chunk=worlds[start:start+len(self.bank)];self.bank[:len(chunk)].copy_(chunk)
             device.library.scenario_info(self.bank.data_ptr(),rows.data_ptr(),len(chunk),device.stream())
-            if not bool(((rows[:len(chunk),1]==6)&(rows[:len(chunk),2]==1)).all()):
+            device.library.prepared_scene_valid(self.bank.data_ptr(),valid.data_ptr(),len(chunk),device.stream())
+            eligible=valid[:len(chunk)] if self.reset_mode=='prepared' else (rows[:len(chunk),1]==6)&(rows[:len(chunk),2]==1)
+            if not bool(eligible.all()):
                 raise ValueError('Bank contains ineligible scenes')
         self.metadata={k:v for k,v in saved.items() if k!='worlds'}
         self.refresh()
@@ -83,6 +89,9 @@ class ScenarioReset:
 
     def apply(self, reset=None, *, probability=None, selected=None, inject=0):
         d=self.device
+        if self.reset_mode=='prepared':
+            if inject:raise ValueError('Prepared scene banks must not receive Kerrigan injections')
+            inject=-1
         d.library.scenario_reset(d.state.data_ptr(),self.bank.data_ptr(),len(self.bank),
             reset.data_ptr() if reset is not None else 0,d.batch,C.byref(d.arguments),C.byref(d.rules),
             self.probability if probability is None else probability,self.stats.data_ptr(),
@@ -90,6 +99,6 @@ class ScenarioReset:
 
     def report(self):
         natural,scene,one,two=self.stats.tolist()
-        return dict(bank_sha256=self.sha256,bank_count=len(self.host_bank),cache_count=len(self.bank),
+        return dict(reset_mode=self.reset_mode,bank_sha256=self.sha256,bank_count=len(self.host_bank),cache_count=len(self.bank),
                     gpu_cache_bytes=self.bank.numel(),pinned_staging_bytes=self.staging.numel(),probability=self.probability,
                     natural_resets=natural,scene_resets=scene,injected_one=one,injected_two=two)

@@ -1,6 +1,7 @@
 #include "session.cuh"
 using namespace tavern;
 #include "scenario_reset.cuh"
+#include "combo_scenarios.cuh"
 
 // These bootstrap kernels expose the actual device storage; later transition
 // kernels share it without serializing Python state between actions.
