@@ -39,6 +39,16 @@ class ScenarioReset:
         if file_sha(path)!=sha256: raise ValueError('Scenario bank checksum changed')
         saved=torch.load(path,map_location='cpu',weights_only=False,mmap=True)
         if saved['schema']!=schema(device): raise ValueError('Scenario World schema mismatch; recollect the bank')
+        from .hero_scope import hero_mask
+        source_profile=saved['source']['profile']
+        if hero_mask(source_profile)&~device.rules.hero_mask:
+            raise ValueError('Scenario hero scope exceeds the training scope')
+        copies=device.metadata.arrays['templates'][:,9].copy()
+        for key,value in source_profile['live_rules_effective']['pool_copies'].items():copies[int(key)]=value
+        from sc2shop.native.card_bans import REMOVED_CARDS
+        for index in REMOVED_CARDS:copies[index]=0
+        if not torch.equal(torch.from_numpy(copies),device.tables['pool_copies'].cpu()):
+            raise ValueError('Scenario card pool differs from training; recollect instead of changing stock silently')
         worlds=saved['worlds']
         if worlds.dtype!=torch.uint8 or worlds.ndim!=2 or worlds.shape[1]!=device.state_bytes or not len(worlds):
             raise ValueError('Invalid scenario bank shape')

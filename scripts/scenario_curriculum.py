@@ -135,6 +135,14 @@ def run(a):
         selected=torch.empty(d.batch,dtype=torch.int32,device='cuda')
         curriculum.apply(probability=1.,selected=selected)
         x=info(d,rows).cpu();assert bool((x[:,1]==6).all()) and bool(((x[:,6]>=0)&(x[:,7]==0)).all())
+        bank_info=torch.empty((len(curriculum.bank),8),dtype=torch.int32,device='cuda')
+        d.library.scenario_info(curriculum.bank.data_ptr(),bank_info.data_ptr(),len(curriculum.bank),d.stream())
+        original=bank_info[selected.long()].cpu()
+        added=x[:,4]-original[:,4]
+        assert bool(((added==1)|(added==2)).all()),'Did not inject exactly one or two copies'
+        assert torch.equal(original[:,6]-x[:,6],added),'Existing reserve cards were replaced'
+        assert torch.equal(original[:,0],x[:,0]),'Source round was not preserved'
+        assert torch.equal(original[:,5],x[:,5]),'Source board changed during reset'
         assert bool(torch.isfinite(d.observe()[0]).all())
         # Repeated restore, fresh random future, and reset-only gating are all independently checked.
         snapshot=d.state.clone();curriculum.apply(torch.zeros(d.batch,dtype=torch.bool,device='cuda'))
@@ -142,12 +150,21 @@ def run(a):
         d.scenario_reset=curriculum
         result['mixed_reset_ms']=timed(fn)
         result['cache_refresh_ms']=timed(curriculum.refresh)
-        action=torch.zeros(d.batch,dtype=torch.int64,device='cuda')
         def rollout():
             if d.scenario_reset:d.scenario_reset.refresh()
-            for _ in range(64):d.advance(action,d.rewards,d.dones);d.observe()
+            for _ in range(64):
+                mask=d.observe()[3]
+                # Prefer ending the round, but resolve mandatory choices legally.
+                action=mask.int().argmax(-1)
+                d.advance(action,d.rewards,d.dones)
         d.scenario_reset=None;fn();result['normal_endturn_rollout_ms']=timed(rollout,10)
         d.scenario_reset=curriculum;fn();result['mixed_endturn_rollout_ms']=timed(rollout,10)
+        assert bool(torch.isfinite(d.rewards).all())
+        # Checkpoint-equivalent restore must reproduce cache selection and future worlds.
+        saved_worlds=d.state.clone();saved_stats=curriculum.stats.clone();saved_indices=curriculum.indices.clone();rng=torch.get_rng_state()
+        rollout();expected=d.state.clone();expected_stats=curriculum.stats.clone()
+        d.state.copy_(saved_worlds);curriculum.stats.copy_(saved_stats);curriculum.refresh(saved_indices);torch.set_rng_state(rng)
+        rollout();assert torch.equal(expected,d.state) and torch.equal(expected_stats,curriculum.stats),'Resume replay differs'
         result.update(curriculum.report(),batch=d.batch,checks_passed=True,
                       benchmark='64-step all-end-turn stress, includes host cache refill; not PPO throughput')
         atomic_json(a.output/'summary.json',result);print(json.dumps(result),flush=True)

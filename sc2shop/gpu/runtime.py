@@ -210,6 +210,8 @@ class DeviceStorage:
         def upload(name, array):
             self.tables[name].copy_(torch.as_tensor(array,device=self.state.device))
         if live.get('pool_copies')!=old.get('pool_copies'):
+            if self.scenario_reset is not None:
+                raise ValueError('Changing the pool requires a newly collected scenario bank')
             copies=self.metadata.arrays['templates'][:,9].copy()
             for key,value in live.get('pool_copies',{}).items():copies[int(key)]=value
             from sc2shop.native.card_bans import REMOVED_CARDS
