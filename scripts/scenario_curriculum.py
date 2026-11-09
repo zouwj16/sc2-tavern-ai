@@ -165,6 +165,15 @@ def run(a):
         rollout();expected=d.state.clone();expected_stats=curriculum.stats.clone()
         d.state.copy_(saved_worlds);curriculum.stats.copy_(saved_stats);curriculum.refresh(saved_indices);torch.set_rng_state(rng)
         rollout();assert torch.equal(expected,d.state) and torch.equal(expected_stats,curriculum.stats),'Resume replay differs'
+        def policy_rollout():
+            if d.scenario_reset:d.scenario_reset.refresh()
+            for _ in range(64):d.advance(predict(True),d.rewards,d.dones)
+        for name,enabled in [('normal',False),('mixed',True)]:
+            d.scenario_reset=curriculum if enabled else None
+            curriculum.probability=.15;torch.manual_seed(a.seed);fn()
+            for _ in range(8):policy_rollout()
+            result[name+'_policy_rollout_ms']=timed(policy_rollout,8)
+        result['policy_sampling_ratio']=result['mixed_policy_rollout_ms']/result['normal_policy_rollout_ms']
         result.update(curriculum.report(),batch=d.batch,checks_passed=True,
                       benchmark='64-step all-end-turn stress, includes host cache refill; not PPO throughput')
         atomic_json(a.output/'summary.json',result);print(json.dumps(result),flush=True)
