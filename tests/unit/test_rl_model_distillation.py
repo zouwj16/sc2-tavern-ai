@@ -99,6 +99,17 @@ def test_student_override_and_new_batches_are_independent(tmp_path):
     assert gpu.read(runtime/'RL_MODELS.json')['models']['student']['source']==request['student']
 
 
+def test_new_teacher_batch_preserves_requested_router_target(tmp_path):
+    runtime,template,request=fixture(tmp_path)
+    template.update(router_target=[.31,.31,.31,.07],confirmation_tolerance=.009)
+    config=configure(template,runtime,request)
+    assert config['router_target']==[.31,.31,.31,.07]
+    assert gpu.read(runtime/'RL_MODELS.json')['router_target']==config['router_target']
+    from sc2shop.gpu.router_calibration import acceptable
+    assert acceptable([.31,.31,.31,.07],config['router_target'],config['confirmation_tolerance'])
+    assert not acceptable([.30,.31,.31,.08],config['router_target'],config['confirmation_tolerance'])
+
+
 def test_open_recipe_pins_a_student_without_a_pre_registered_hash(tmp_path):
     runtime,template,request=fixture(tmp_path)
     template.pop('student_sha256')

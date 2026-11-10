@@ -100,11 +100,11 @@ def configure(template, runtime, request):
     config.update(teachers=teachers, student=records['student']['checkpoint'],
                   student_sha256=records['student']['sha256'],
                   width=records['student']['architecture']['width'],
-                  router_scales=[1.]*4, router_target=[.3,.3,.3,.1],
+                  router_scales=[1.]*4, router_target=config.get('router_target',[.3,.3,.3,.1]),
                   evaluation_episodes=len(NAMES)*64,
                   display_detail='自然 FIFO · '+detail,
                   teacher_display_detail='蒸馏老师基线 · '+detail)
     write(runtime/'RL_MODELS.json', dict(format_version=1, models=records, hero_pool=list(NAMES),
-          calibration='fresh four-base-only 3/3/3/1; all supported heroes',
+          calibration='fresh four-base-only; all supported heroes', router_target=config['router_target'],
           evaluation_per_hero=64, training_hours=request['hours']))
     return config
