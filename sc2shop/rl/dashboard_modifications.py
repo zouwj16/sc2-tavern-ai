@@ -115,8 +115,17 @@ def describe(config, protocol, live=None):
         # current protocols record the ground-only share as `ground_only`.
         # A few legacy snapshots retained only the shield value: display it
         # without inventing a discount or a zero.
+        scope = ''
         if 'ground_only' in shield:
             key,label='ground_only','只能对地单位'
+            excluded = shield.get('ground_only_excluded_units', [])
+            if shield.get('ground_discount_additional_units'):
+                label = '受对地折扣单位'
+                scope = '普通解放者两种形态及普通战列巡航舰计入，重力支援仍按对空资格计算。'
+            else:
+                scope = '可对空单位和解放者不计入。'
+            if excluded:
+                scope += ('维京、' if 'VikingAssault' in excluded else '') + '虫后、感染虫也排除。'
         elif 'melee' in shield:
             key,label='melee','近战'
         else:
@@ -124,11 +133,7 @@ def describe(config, protocol, live=None):
         if key is not None:
             add(key, '全场'+label+'占比折扣',
                 '折扣系数 {:g}，按全场中立基础战力计算{}占比。{}'.format(
-                    shield[key],label,
-                    ('可对空单位和解放者不计入；'+
-                     ('维京、' if 'VikingAssault' in shield.get('ground_only_excluded_units',[]) else '')+
-                     '虫后、感染虫也排除。'
-                     if shield.get('ground_only_excluded_units') else '可对空单位和解放者不计入。') if key=='ground_only' else ''))
+                    shield[key],label,scope))
             if 'gravity_full_support_fraction' in shield:
                 add('gravity', '重力支持 {:g}% 抵消折扣'.format(100*shield['gravity_full_support_fraction']),
                     '有效重力对空单位达到该占比时抵消全部'+label+'折扣。'+('同卡反甲＋重力也抵消全部折扣。' if shield.get('reflect_gravity_full_relief') else ''))

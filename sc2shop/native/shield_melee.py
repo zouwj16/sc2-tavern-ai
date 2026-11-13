@@ -16,6 +16,9 @@ GROUND_ONLY_EXEMPT = frozenset((
     'HelsAngelFighter', 'HelsAngelAssault',
     'MengskVikingFighter', 'MengskVikingAssault',
 ))
+GROUND_DISCOUNT_ADDITIONAL = frozenset((
+    'Liberator', 'LiberatorAG', 'Battlecruiser', 'Battlecruiser2',
+))
 
 
 @lru_cache(maxsize=1)
@@ -29,11 +32,11 @@ def metadata():
 
 @lru_cache(maxsize=1)
 def ground_only_types():
-    """Ground weapons without air weapons, excluding the agreed unit families."""
+    """Units subject to the ground discount, independent of gravity support."""
     def ground(filters):
         require,exclude=filters.split(';')
         return 'Air' not in require.split(',') and 'Ground' not in exclude.split(',')
-    return frozenset(kind for kind,row in metadata().items()
+    return GROUND_DISCOUNT_ADDITIONAL | frozenset(kind for kind,row in metadata().items()
         if not row['anti_air'] and any(ground(value) for value in row['weapons'].values())
         and kind not in GROUND_ONLY_EXEMPT and row['battle'] not in GROUND_ONLY_EXEMPT
         and 'Liberator' not in kind and 'Liberator' not in row['battle'])

@@ -46,6 +46,13 @@ class ModificationsTest(unittest.TestCase):
         current=dict(old,ground_only_excluded_units=['Queen','Infestor','VikingAssault'])
         self.assertIn('维京',str(describe({},dict(shield_melee=current))))
 
+    def test_ground_discount_shows_additional_units_for_new_runs(self):
+        shield=dict(shield='log', ground_only=.3,
+                    ground_discount_additional_units=['Liberator','LiberatorAG','Battlecruiser','Battlecruiser2'])
+        row=next(row for row in describe({},dict(shield_melee=shield)) if row['id']=='ground_only')
+        self.assertIn('普通解放者两种形态及普通战列巡航舰计入',row['detail'])
+        self.assertNotIn('解放者不计入',row['detail'])
+
     def test_legacy_shield_only_protocol_does_not_invent_discount(self):
         rows=describe({},dict(shield_melee=dict(shield='legacy-log')))
         self.assertEqual([row['id'] for row in rows],['shield'])

@@ -38,6 +38,14 @@ class TablesTest(unittest.TestCase):
         self.assertNotIn('phantom', self.tables.header)
         self.assertEqual(self.tables.arrays['template_units'].dtype.name, 'uint16')
 
+    def test_ground_discount_and_gravity_support_are_independent(self):
+        from sc2shop.gpu.score_tables import compile_score_tables
+        scores = compile_score_tables(self.rules, self.tables.units)['score_units']
+        for kind, anti_air in (('Liberator', True), ('LiberatorAG', False),
+                               ('Battlecruiser', True), ('Battlecruiser2', True)):
+            self.assertEqual(tuple(scores[self.tables.units[kind], 4:6]),
+                             (1, int(anti_air)), kind)
+
     def test_device_literal_fields_have_offsets(self):
         # Catch a misspelled compile-time key here, not with device-side guards.
         root = Path(__file__).parents[1] / 'sc2shop' / 'gpu'

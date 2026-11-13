@@ -22,11 +22,11 @@ def card(env,slot,kinds,upgrades=()):
     return value
 
 
-def test_ground_only_classification_includes_ranged_and_exempts_all_liberators():
+def test_ground_discount_classification_keeps_unrelated_exemptions():
     kinds=ground_only_types()
     assert {'Zealot','Immortal','SiegeTank'}<=kinds
-    assert not {'Marine','Stalker','Liberator','LiberatorAG','SILiberator','SILiberator2','Queen','Infestor'}&kinds
-    assert not any('Liberator' in k for k in kinds)
+    assert not {'Marine','Stalker','OpsLiberator','OpsLiberatorAG','SILiberator',
+                'SILiberator2','MengskBC','MengskBC2','SJHyperion','Queen','Infestor'}&kinds
 
 
 VIKINGS = ('VikingFighter','VikingAssault','HelsAngelFighter','HelsAngelAssault',
@@ -108,18 +108,36 @@ def test_fifty_percent_ground_gravity_card_scope_and_hot_fixed_coefficient(v7):
     assert env.power()==pytest.approx(350+350*1.08)
 
 
-def test_partial_gravity_support_and_exempt_liberator_no_sampling_io():
+def test_partial_gravity_support():
     env=environment()
     card(env,1,['Immortal']);card(env,2,['Marine']*6);card(env,3,['Marine'],[34])
     assert scene(env)['gravity']==pytest.approx(50/(.3*700))
     expected=350*(.85+.15*50/(.3*700))+300+50*1.05
     assert env.power()==pytest.approx(expected)
-    env.state.board=[None]*8
-    card(env,1,['LiberatorAG'])
-    expected_liberator=env.power_unit_values['LiberatorAG']
-    assert scene(env)['fraction']==0. and env.power()==expected_liberator
+
+
+@pytest.mark.parametrize('kind,anti_air', [
+    ('Liberator', True), ('LiberatorAG', False),
+    ('Battlecruiser', True), ('Battlecruiser2', True),
+])
+def test_low_anti_air_units_are_discounted_and_can_supply_gravity(kind, anti_air):
+    from sc2shop.native.combat_power import final_power
+    env=environment()
+    army=card(env,1,[kind])
+    base=env.rules.economic_unit_values[kind]
+    assert scene(env)['ground_only']==base
+    assert scene(env)['support']==0
+    assert env.power()==pytest.approx(env.power_unit_values[kind]*.7)
+    assert final_power(env)==pytest.approx(env.public_unit_values[kind]*.7)
+
+    army.upgrades=[34]
+    result=scene(env)
+    assert result['support']==(base if anti_air else 0)
+    assert result['gravity']==float(anti_air)
+    multiplier=1.05 if anti_air else .7*1.05
     with patch.object(Path,'read_bytes',side_effect=AssertionError('No scoring file reads')):
-        assert env.power()==expected_liberator
+        assert env.power()==pytest.approx(env.power_unit_values[kind]*multiplier)
+        assert final_power(env)==pytest.approx(env.public_unit_values[kind]*multiplier)
 
 
 def test_time_scale_hero_and_upgrade_both_use_fifteen_percent():

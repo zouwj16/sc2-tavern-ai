@@ -225,10 +225,11 @@ class NativeTrainingEnv(NativeEconomy):
             weighting='unit reward value, including dynamic Kerrigan value; never total card health',
             concentration='paired layers remain effective; independent zero-benefit layers excluded')
         result['unit_reward_values'] = {'Queen':100,'Infestor':1000,'Viper':1000}
-        from ..native.shield_melee import GROUND_ONLY_EXEMPT
+        from ..native.shield_melee import GROUND_DISCOUNT_ADDITIONAL, GROUND_ONLY_EXEMPT
         result["shield_melee"] = dict(shield=".5*V*log1p(extra/H)", ground_only=.3,
             ground_only_excluded_units=sorted(GROUND_ONLY_EXEMPT),
-            ground_only_scope='ground weapons without air weapons; all Liberator and Viking forms, Queen and Infestor excluded',
+            ground_discount_additional_units=sorted(GROUND_DISCOUNT_ADDITIONAL),
+            ground_only_scope='ground weapons without air weapons plus the listed low anti-air units; other Liberator forms, all Viking forms, Queen and Infestor excluded',
             gravity_relief=1., gravity_full_support_fraction=.3, gravity_ordinary_buff=.05, reflect_gravity_full_relief=True, composition="race-neutral-base")
         if self.freeze_end_turn:
             result['freeze_end_turn'] = 'explicit-end-only-v1'
