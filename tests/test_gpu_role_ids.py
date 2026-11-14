@@ -32,6 +32,11 @@ def model(roles=False):
 
 
 class OrderedRoleIdsTest(unittest.TestCase):
+    def test_guard_observation_id_does_not_change_the_world_schema(self):
+        source = Path('sc2shop/gpu/session.cuh').read_text()
+        self.assertIn(f'constexpr int ARTANIS_GUARD_ROLE_ID={ARTANIS_GUARD_ROLE_ID};', source)
+        self.assertNotIn('ARTANIS_GUARD_ROLE_ID', compile_tables().header)
+
     def test_zero_projection_preserves_policy_and_both_orders(self):
         old=model();new=model(True)
         new.load_state_dict(dict(old.state_dict(), **{PARAMETER:new.role_projection.weight}))

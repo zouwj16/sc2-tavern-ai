@@ -3,6 +3,8 @@
 #include <cuda_fp16.h>
 namespace tavern {
 constexpr int ACTIONS=65, OBS_TEMPLATES=31, OBS_UNITS=1400;
+// Reserved observation-only ID. Keep this out of the generated World schema.
+constexpr int ARTANIS_GUARD_ROLE_ID=300;
 constexpr int OBS_FLOATS=16+PLAYER_COUNT+POSITION_COUNT+HERO_FIELDS+28+7*95+80;
 struct TrainingRules { const float* weights; float scale,floor[TRAINING_ROUNDS],floor_coefficient; int turn_limit,freeze_end,shaping; uint64_t hero_mask; const unsigned char* banned_card_sales; };
 __device__ int next_hero(World& w,const TrainingRules& rules){
