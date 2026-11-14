@@ -49,6 +49,10 @@ __device__ void initialize_episode(World& w,const StaticTables& t,uint64_t seed,
 }
 // The observation is written directly into rollout storage on the current CUDA
 // stream. Ordered unit IDs stay on device; no Python state or token sorting.
+__device__ int observed_role_id(const Card& card,int role){
+ if(role<card.role_count)return card.roles[role].template_id;
+ return card.artanis_guard&&role==card.role_count?ARTANIS_GUARD_ROLE_ID:0;
+}
 __device__ float raw_feature(const World& w,int index){
  if(index<16){switch(index){
   case 0:return w.round;case 1:return w.hero;case 2:return w.turn_steps;case 3:return w.choice_count;
@@ -64,7 +68,9 @@ __device__ float raw_feature(const World& w,int index){
   if(j<8){switch(j){case 0:return c.present;case 1:return c.tier;case 2:return c.race;case 3:return c.identity;case 4:return c.subtype;case 5:return c.flags;case 6:return c.behavior;default:return c.unit_count;}}
   j-=8;if(j<26)return c.custom[j];j-=26;
   if(j<41){int count=0;for(int i=0;i<c.upgrade_count;i++)count+=c.upgrades[i]==j;return count;}j-=41;
-  int role=j/5,column=j%5;if(role>=c.role_count)return 0;return column?c.roles[role].variant[column-1]:c.roles[role].template_id;
+  int role=j/5,column=j%5;
+  if(!column)return observed_role_id(c,role);
+  return role<c.role_count?c.roles[role].variant[column-1]:0;
  }index-=7*95;
  if(!w.choice_count)return 0;const Choice& c=w.choices[w.choice_order[0]];int row=index/8;if(row>=c.count)return 0;const Option& o=c.options[row];
  switch(index%8){case 0:return o.kind;case 1:return o.value;case 2:return o.affected;case 3:return o.boolean;case 4:return o.accepts_mouse;case 5:return o.mode;case 6:return o.original;default:return o.replacement;}
@@ -148,7 +154,7 @@ template<bool Compact,bool Rich=false,int DescriptorWidth=32,bool Histogram=fals
  if constexpr(RoleIds)if(lane<28){
   const Card& c=w.board[lane/4+1];int role=lane%4;
   // Ordered components, including the primary role. Never encode identity in fp16.
-  templates[OBS_TEMPLATES+lane]=c.present&&role<c.role_count?c.roles[role].template_id:0;
+  templates[OBS_TEMPLATES+lane]=c.present?observed_role_id(c,role):0;
  }
  if constexpr(Rewards)for(int slot=lane;slot<80;slot+=32){
   int timing=slot/40,index=slot%40,count=timing?w.end_count:w.start_count;

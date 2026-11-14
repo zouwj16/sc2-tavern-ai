@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 from sc2shop.rounds import TRAINING_ROUNDS
 import numpy as np
+from .role_ids import ARTANIS_GUARD_ROLE_ID
 
 FIELDS={
  'World': 'round steps done phase hero pack_mask next_shop_id next_board_id shop shop_ids remaining player positions hero_state hero_units hero_stock hero_catalog hero_offers board retired operations previous_operations round_scores potential turn_steps forced_turns choices choice_order choice_count last_choice_id target selection temporary_units temporary_count upgrade_counts hero_purchased start_count end_count highest_hatched target_queue target_count start_rewards end_rewards mobilized_units mobilized_count narud_destroyed'.split(),
@@ -141,6 +142,8 @@ class Inspector:
                 for u in a(off+D['upgrades'],int(a(off+D['upgrade_count'],1)[0])):c[34+u]+=1
                 roles=a(off+D['roles'],int(a(off+D['role_count'],1)[0])*6).reshape(-1,6)
                 for i,r in enumerate(roles):c[75+5*i:80+5*i]=np.concatenate((r[:1],r[2:]))
+                if len(roles)<4 and a(off+D['artanis_guard'],1)[0]:
+                    c[75+5*len(roles)]=ARTANIS_GUARD_ROLE_ID
                 count=int(c[7]);units[s-1,:count]=a(off+D['units'],count,np.uint16)
                 templates[13+s]=max(0,int(a(off+D['template_id'],1)[0]))
             values.extend(c)

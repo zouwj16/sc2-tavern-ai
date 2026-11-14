@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from sc2shop.gpu.role_ids import ENCODING, PARAMETER, migrate
+from sc2shop.gpu.role_ids import ARTANIS_GUARD_ROLE_ID, ENCODING, PARAMETER, migrate
 from sc2shop.gpu.structured_policy import make_policy
 from sc2shop.gpu.tables import compile_tables
 
@@ -130,11 +130,16 @@ class OrderedRoleIdsTest(unittest.TestCase):
                     present=slot!=6;count=slot%5
                     put('present',int(present));put('template_id',1);put('tier',1)
                     put('role_count',count);put('unit_count',0);put('upgrade_count',0)
+                    guard=row%2==1
+                    put('artanis_guard',int(guard))
                     roles=np.zeros((4,6),np.int32)
                     roles[:,0]=[(row+i)%153+1 for i in range(4)]
                     roles[:,1]=4;roles[:,2:]=np.arange(16).reshape(4,4)
                     put('roles',roles)
-                    if present:expected[row,slot,:count]=roles[:count,0]
+                    if present:
+                        expected[row,slot,:count]=roles[:count,0]
+                        if guard and count<4:
+                            expected[row,slot,count]=ARTANIS_GUARD_ROLE_ID
             env.state.copy_(torch.from_numpy(worlds).cuda())
             obs=env.observe()
             np.testing.assert_array_equal(obs[1][:,31:].cpu().numpy().reshape(160,7,4),expected)

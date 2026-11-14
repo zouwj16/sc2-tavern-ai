@@ -115,6 +115,9 @@ def compile_tables():
     hero_names += tuple('aldaris_discount' + str(i) for i in range(1, 9))
     hero_fields = {name: index for index, name in enumerate(hero_names)}
     pool_size = rules.schema['pool_size']
+    from .role_ids import ARTANIS_GUARD_ROLE_ID
+    if not 0 < ARTANIS_GUARD_ROLE_ID < pool_size or ARTANIS_GUARD_ROLE_ID in rules.templates:
+        raise ValueError('Artanis Guard observation role must use a reserved template ID')
     # Integer template columns: present,tier,race,identity,subtype,pack,flags,
     # unit_count,upgrade_count,formal_copies,tags. No runtime text/phantom field.
     templates = np.zeros((pool_size, 11), np.int32)
@@ -185,7 +188,8 @@ def compile_tables():
         terrazine=terrazine, subscriptions=subscriptions)
     header = ['#pragma once', '// Generated once from current static game rules.',
         f'constexpr int TEMPLATE_COUNT={pool_size}, UNIT_COUNT={len(unit_ids)+1}, HERO_COUNT={len(heroes.NAMES)};',
-        f'constexpr int PLAYER_COUNT={len(players)}, POSITION_COUNT={len(position_defaults)}, HERO_FIELDS={len(hero_fields)};']
+        f'constexpr int PLAYER_COUNT={len(players)}, POSITION_COUNT={len(position_defaults)}, HERO_FIELDS={len(hero_fields)};',
+        f'constexpr int ARTANIS_GUARD_ROLE_ID={ARTANIS_GUARD_ROLE_ID};']
     header += [f'constexpr int U_{identifier(name)}={index};' for name, index in unit_ids.items()]
     header += [f'constexpr int P_{alias}={players[key]};' for alias, key in PLAYER_ALIASES.items()]
     header += [f'constexpr int H_{name.upper()}={index};' for name, index in hero_fields.items()]

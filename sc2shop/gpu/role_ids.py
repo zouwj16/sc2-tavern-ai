@@ -2,6 +2,7 @@
 import copy
 
 MIGRATION = 'ordered-role-ids-v1'
+ARTANIS_GUARD_ROLE_ID = 300  # Reserved observation role, never a shop template.
 ENCODING = 'rich-countdense-menu-roles'
 PARAMETER = 'role_projection.weight'
 

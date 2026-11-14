@@ -2,6 +2,7 @@
 int[7][95] n5_boardRaw;
 bool[7] n5_boardGuard;
 bool[7] n5_boardDark;
+const int c_n5ArtanisGuardRole = 300;
 
 bool N5ReadNativeBoard (int player) {
     int row=0;
@@ -62,6 +63,11 @@ bool N5ReadNativeBoard (int player) {
                 n5_boardRaw[row][75+i*5]=n5_roleIds[i];
                 j=0;while(j<4) { n5_boardRaw[row][76+i*5+j]=n5_roleVariants[i][j];j+=1; }
                 i+=1;
+            }
+            // The guard contributes an observation role after the original card effects.
+            if(n4_guard && i<4) {
+                n5_templates[31+row*4+i]=c_n5ArtanisGuardRole;
+                n5_boardRaw[row][75+i*5]=c_n5ArtanisGuardRole;
             }
         }
         row+=1;

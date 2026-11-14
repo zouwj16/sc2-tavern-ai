@@ -59,3 +59,47 @@ def test_changed_source_instance_is_not_fused(tmp_path):
     vm,n=machine(tmp_path);g=vm.globals
     g['n4_heroStage'][1]=16;g['n4_heroSource'][1]=1;g['n5_archonSourceInstance'][1]=999
     assert not vm.call('N5ArchonTarget',1,2)
+
+
+def test_artanis_guard_appends_an_observation_role_after_original_effects(tmp_path):
+    from sc2shop.gpu.role_ids import ARTANIS_GUARD_ROLE_ID
+
+    code = """struct Card {
+        int lv_index; int lv_units; int lv_effects; int lv_star; int lv_race;
+        int lv_Identify; int lv_Identify2; bool lv_evolved; bool lv_evolved2;
+        bool lv_evolved3; bool lv_unitType3; bool lv_units2;
+        int[21] lv_customValue1; int lv_customValue2; int lv_customValue3;
+        int lv_customValue4; int lv_customValue5; int lv_customValue6;
+        int[11] lv_effect;
+    };
+    Card[17][8] gv_cards_of_players;
+    int[59] n5_templates; int[4] n5_roleIds; int[4][4] n5_roleVariants;
+    int n5_roleCount; int n4_behavior; bool n4_guard; bool n4_dark;
+    string n4_adapterError;
+    """ + Path('scripts/map_policy/entity/native_board.galaxy.in').read_text('utf8')
+    path = tmp_path/'board.galaxy'
+    path.write_text(code, encoding='utf8')
+    vm = VM(Program(path), None)
+    g = vm.globals
+
+    def decode(player, card):
+        g['n4_guard'] = card['lv_evolved']
+        g['n5_roleCount'] = 2 if card['lv_index'] == 146 else 1
+        g['n5_roleIds'][0] = card['lv_index']
+        g['n5_roleIds'][1] = 146
+        g['n5_roleVariants'][1][0] = 3
+        return True
+
+    vm.overrides.update(N4ModelTemplate=lambda v:v, N4DecodeCard=decode,
+                        N5ReadRoles=lambda:True, N5NativeBehavior=lambda v:v, BoolToInt=int)
+    for slot, card_id, guard in ((1, 12, True), (2, 146, True), (3, 64, False)):
+        card = g['gv_cards_of_players'][1][slot]
+        card['lv_index'], card['lv_evolved'] = card_id, guard
+    assert vm.call('N5ReadNativeBoard', 1)
+    assert [g['n5_templates'][i] for i in range(14,17)] == [12,146,64]
+    expected = ([12,ARTANIS_GUARD_ROLE_ID,0,0], [146,146,ARTANIS_GUARD_ROLE_ID,0], [64,0,0,0])
+    for row, roles in enumerate(expected):
+        assert [g['n5_templates'][31+4*row+i] for i in range(4)] == roles
+        assert [g['n5_boardRaw'][row][75+5*i] for i in range(4)] == roles
+    assert g['n5_boardRaw'][1][81] == 3
+    assert [g['n5_boardGuard'][i] for i in range(3)] == [True, True, False]

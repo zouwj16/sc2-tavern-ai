@@ -54,6 +54,13 @@ by source hash and architecture, then allocates all worlds in one device buffer.
 headers. Each step writes observations, action masks and rewards in place, which
 the JAX learner reads through DLPack without copies.
 
+Board entities retain the main template and up to four ordered effect roles.
+Artanis's tenth-card conversion appends the reserved observation role 300
+after the original effects and retains the Artanis Guard flag. The map
+encoder and CUDA observer emit the same ID in the existing role slots.
+This ID has no shop entry or executable card effect. The weight layout stays
+compatible with existing checkpoints, which have not trained on this role ID.
+
 Parity with the Python rules is tested at several levels: per-card and per-hero
 transitions, menu cases, scoring cases and whole episodes
 (`tests/test_gpu_*.py`, `scripts/benchmarks/gpu_*_reference.py`).
