@@ -178,7 +178,9 @@ def run(runtime, config):
     value_weight=config.get('value_weight',.5)
     learner=DistillationLearner(model,lr=config['learning_rate'],hard_weight=config.get('hard_weight',.25),
                                value_weight=value_weight,value_std=value_std,
-                               error_weight=config.get('error_weight',1.),error_margin=config.get('error_margin',.1))
+                               error_weight=config.get('error_weight',1.),error_margin=config.get('error_margin',.1),
+                               specialist_hard_weight=config.get('specialist_hard_weight'),
+                               specialist_hero_ids=tuple(router.specialists))
     if continuation:
         learner.restore(saved['jax_learner'])
         old_count=len(saved['worlds'])
