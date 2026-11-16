@@ -42,6 +42,7 @@
   "minibatch": 2048,
   "learning_rate": 0.0002,
   "hard_weight": 0.25,
+  "specialist_hard_weight": 0.75,
   "value_weight": 0.1,
   "seed": 0,
   "hours": 1,
@@ -60,6 +61,11 @@
   "balanced_decisions": false,
   "display_detail": "FIFO · four teachers",
   "replay_mode": "fifo",
+  "sampling_control": {
+    "version": 1,
+    "revision": 0,
+    "specialist_multiplier": 4.0
+  },
   "collection_rollouts": 1,
   "learning_passes": 4,
   "replay_decisions_only": true,

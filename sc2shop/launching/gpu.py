@@ -184,6 +184,9 @@ def prepare_distill(runtime, request, plan):
     if config.get('backend') != 'cuda-jax-distillation':
         raise ValueError('Distillation configs must set backend=cuda-jax-distillation')
     teachers = config['teachers']
+    if not any(teacher.get('hero') for teacher in teachers):
+        config.pop('sampling_control', None)
+        config.pop('specialist_hard_weight', None)
     if not request.get('rl_models'):
         # Relative checkpoint paths are inside --root; a missing checksum is pinned at launch.
         def pinned(path, expected, label):

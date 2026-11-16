@@ -37,6 +37,13 @@ explicitly selects the four-teacher experiment. New supplied RL teachers trigger
 the existing full-roster 3/3/3/1 calibration; neither specialist heroes nor their
 evaluation cases are excluded.
 
+The standard and 7% neutral recipes use a 4× specialist replay sampling weight
+and a 0.75 hard-target weight for specialist rows. Other rows use 0.25 for hard
+targets, and the value loss weight is 0.1. The launcher applies specialist
+settings only when the resolved teacher roster includes specialists. These
+settings affect training only. Keep the machine-local file focused on paths
+and model identity unless the deployment needs to override the recipe.
+
 Model checksums can be registered explicitly or pinned once while importing the
 selected file. The public recipe does not require a pre-existing student hash.
 Every frozen model record contains the resulting source and snapshot hashes.

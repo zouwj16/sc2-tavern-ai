@@ -72,6 +72,8 @@ def test_supplied_runs_take_best_freeze_weights_and_prepare_sealed_job(tmp_path)
     assert gpu.check_seal(runtime)=='cuda-jax-distillation'
     assert [t['name'] for t in config['teachers']]==[*BASE,'swann','reaper']
     assert [t['hero'] for t in config['teachers'][4:]]==[SPECIALISTS['swann'],SPECIALISTS['reaper']]
+    assert config['sampling_control']['specialist_multiplier']==4.
+    assert config['specialist_hard_weight']==.75
     assert origins['T']['update']==10 and origins['swann']['update']==42
     for record in origins.values():
         state=torch.load(record['checkpoint'],weights_only=False)
@@ -139,10 +141,12 @@ def test_base_only_does_not_read_specialist_checkpoints(tmp_path):
     for teacher in template['teachers']:
         if teacher.get('hero'):Path(teacher['checkpoint']).unlink()
     request['base_only']=True
-    config=configure(template,runtime,request)
+    path=gpu.prepare_distill(runtime,request,dict(gpus=[{'uuid':'gpu-test'}],learner_cpus=[0,1]))
+    config=gpu.read(path)
     assert [teacher['name'] for teacher in config['teachers']]==list(BASE)
     assert not any(teacher['hero'] for teacher in config['teachers'])
     assert set(gpu.read(runtime/'RL_MODELS.json')['models'])=={*BASE,'student'}
+    assert 'sampling_control' not in config and 'specialist_hard_weight' not in config
 
 
 @pytest.mark.parametrize('profile_name,anchored', [('ppo', False), ('student_finetune', True)])
