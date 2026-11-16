@@ -123,7 +123,9 @@ __global__ void transition_kernel(World* worlds,StaticTables t,TrainingRules rul
  if(snapshots)e.round_end=snapshots+i;
  if(reports){e.round_metrics=reports+i*TRAINING_ROUNDS*56;e.race_values=race_values;}
  int old_round=w.round;bool was_pending=pending(w);float before=w.potential;
- if(actions[i]!=HERO_SKILL_ACTION||!science_vessel_skill_delayed(w,rules))e.apply(actions[i]);
+ int action=actions[i];
+ if(!(action==HERO_SKILL_ACTION&&science_vessel_skill_delayed(w,rules))&&
+    !(action==CHOICE_FOOTER_ACTION&&oracle_skill_cancel(w)))e.apply(action);
  w.steps++;
  if(w.round!=old_round||w.done)w.turn_steps=0;
  else {w.turn_steps+=!was_pending;if(rules.turn_limit&&w.turn_steps>=rules.turn_limit&&!pending(w)){e.apply(0);w.turn_steps=0;w.forced_turns++;}}

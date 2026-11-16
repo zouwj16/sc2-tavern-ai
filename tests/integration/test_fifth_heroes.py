@@ -7,8 +7,9 @@ import pytest
 from unittest.mock import patch
 
 from sc2shop.native import heroes
+from sc2shop.native.environment import NativeEconomy
 from sc2shop.native.heroes_fifth import DISCOUNTS, NAMES, ORACLE_PAGES
-from sc2shop.native.state import Action
+from sc2shop.native.state import Action, InvalidAction
 from sc2shop.rl.native_environment import NativeTrainingEnv
 from sc2shop.rl.native_snapshot import encode, decode
 
@@ -119,7 +120,8 @@ def test_aldaris_refill_and_refresh_cannot_inherit_old_slot_discount():
     restore(e)
 
 
-def test_oracle_two_pages_cancellation_once_per_game_and_instance_targeting():
+@pytest.mark.parametrize('page', [0, 1])
+def test_oracle_must_choose_on_either_page_and_can_only_activate_once(page):
     e=env('先知')
     assert e.state.player['gv_卡牌的升级数量的当前上限']==6
     for _ in range(9):
@@ -129,13 +131,17 @@ def test_oracle_two_pages_cancellation_once_per_game_and_instance_targeting():
     e.step(Action('hero_skill'));restore(e)
     e.step(Action('position',1));restore(e)
     assert [r.value for r in e.state.choices[0].rows[:3]]==list(ORACLE_PAGES[0])
-    e.step(Action('choose',4));restore(e)
-    assert [r.value for r in e.state.choices[0].rows]==list(ORACLE_PAGES[1])
+    if page:
+        e.step(Action('choose',4));restore(e)
+        assert [r.value for r in e.state.choices[0].rows]==list(ORACLE_PAGES[1])
     assert e.encoder.linked_slot(e.state,e.state.choices[0])==1
-    e.step(Action('choice_button'))
-    assert Action('hero_skill') in e.legal_actions()
-    e.step(Action('hero_skill'));e.step(Action('position',1));e.step(Action('choose',1))
-    assert 4 in e.state.board[1].upgrades and e.state.board[1].instance_id==instance
+    cancel=Action('choice_button')
+    assert cancel in NativeEconomy.legal_actions(e)
+    assert cancel not in e.legal_actions()
+    with pytest.raises(InvalidAction):
+        e.step(cancel)
+    e.step(Action('choose',1))
+    assert ORACLE_PAGES[page][0] in e.state.board[1].upgrades and e.state.board[1].instance_id==instance
     e.step(Action('end_turn'))
     assert Action('hero_skill') not in e.legal_actions()
 

@@ -23,8 +23,15 @@ __device__ bool pending(const World& w){return w.hero_state[H_STAGE]||w.selectio
 __device__ bool science_vessel_skill_delayed(const World& w,const TrainingRules& rules){
  return w.hero==SCIENCE_VESSEL_HERO&&w.round<rules.science_vessel_skill_min_round;
 }
+__device__ bool oracle_skill_cancel(const World& w){
+ if(!w.choice_count||w.hero_state[H_STAGE]||w.selection.active||w.target.kind)return false;
+ const auto& choice=w.choices[w.choice_order[0]];
+ return choice.purpose==C_HERO_ORACLE&&choice.footer==F_HERO_CANCEL;
+}
 __device__ void training_mask(const Engine& e,bool* mask,const TrainingRules& rules){
- e.legal(mask);const auto& w=e.w;if(w.done||pending(w))return;
+ e.legal(mask);const auto& w=e.w;
+ if(mask[CHOICE_FOOTER_ACTION]&&oracle_skill_cancel(w))mask[CHOICE_FOOTER_ACTION]=false;
+ if(w.done||pending(w))return;
  if((rules.turn_limit&&w.turn_steps>=rules.turn_limit)||(rules.freeze_end&&w.player[P_FROZEN])){
   for(int a=0;a<ACTIONS;a++)mask[a]=a==0;return;
  }

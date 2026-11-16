@@ -61,6 +61,10 @@ launch defaults or deployment assets.
 
 ## Training action restrictions
 
+Oracle's two active skill pages require a choice in simulated policy rollouts
+and evaluation. Both pages hide their cancel action to prevent reopening the
+skill indefinitely. Ordinary upgrade menus retain their cancel and refund.
+
 CUDA PPO and online distillation allow the Science Vessel hero's active skill
 from round 9 onward. The first eight rounds still collect samples through the
 hero's passive effect. The action restriction encodes the training prior that

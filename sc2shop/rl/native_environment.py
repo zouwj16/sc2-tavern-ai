@@ -373,7 +373,14 @@ class NativeTrainingEnv(NativeEconomy):
 
     def legal_actions(self):
         result = super().legal_actions()
-        if self.state.done or self._pending():
+        state = self.state
+        if state.done:
+            return result
+        if self._pending():
+            if state.choices and not (state.hero_state.get('stage') or state.selection or state.target):
+                choice = state.choices[0]
+                if choice.purpose == 'hero_oracle' and choice.footer == 'hero_cancel':
+                    return [action for action in result if action != Action('choice_button')]
             return result
         # Imported historical episodes may already exceed the new budget.
         # Expose end_turn to the policy, rather than silently replacing its

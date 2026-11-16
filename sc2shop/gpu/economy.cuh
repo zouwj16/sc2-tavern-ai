@@ -1,6 +1,7 @@
 #pragma once
 #include "hero_actions.cuh"
 namespace tavern {
+constexpr int CHOICE_FOOTER_ACTION=63;
 constexpr int HERO_SKILL_ACTION=64;
 __device__ void Engine::sell(int slot){
  auto& original=w.board[slot];if(original.behavior==FACTORY){original.present=0;w.player[P_SELECTED_CARD]=p(w,"gv_玩家正在出售的卡牌")=0;p(w,"gv_是否需要重载挂件")=1;p(w,"gv_反应堆额外生产已更新")=0;return;}
@@ -79,7 +80,7 @@ __device__ void Engine::apply(int action){
   int slot=action-26;w.player[P_SELECTED_CARD]=slot;w.player[P_SELECTED_GOOD]=0;gas(w,-w.player[P_UPGRADE_GAS]);p(w,"gv_要添加效果的目标卡牌索引")=slot;
   Choice& choice=new_choice(C_NONE,w.board[slot].instance_id,F_DECLINE_UPGRADE);hero_upgrade_options(choice,slot);w.player[P_SELECTED_CARD]=0;
  }else if(action>=53&&action<63)choose_card(action-52);
- else if(action==63){
+ else if(action==CHOICE_FOOTER_ACTION){
   if(w.target.kind){finish_target();return;}Choice& choice=w.choices[w.choice_order[0]];
   if(choice.footer==F_EVOLUTION_REFRESH){if(w.hero_state[H_EVOLUTION_FREE])w.hero_state[H_EVOLUTION_FREE]--;else minerals(w,-1);w.hero_state[H_EVOLUTION_REFRESHES]++;evolution_menu(choice.id);return;}
   if(choice.footer==F_HERO_CANCEL){if(choice.purpose==C_HERO_ORACLE)w.hero_state[H_USED]=0;close_choice(choice.id);return;}
@@ -101,13 +102,13 @@ __device__ void Engine::legal(bool* output)const{
    else for(int slot=1;slot<=7;slot++)if(output[slot+33]){int board[8];for(int s=1;s<=7;s++)board[s]=w.board[s].present?(w.board[s].template_id==76&&w.board[s].subtype!=1?2:1):0;int empty=slot;while(empty<=7&&board[empty])empty++;int d=1;if(empty==8){empty=slot;d=-1;while(board[empty])empty--;}for(int i=empty;i!=slot;i-=d){board[i]=board[i-d];board[i-d]=0;}output[slot+33]=(slot>1&&board[slot-1]==2)||(slot<7&&board[slot+1]==2);}
   }return;
  }
- if(w.target.kind){for(int s=1;s<=7;s++)output[s+33]=(w.target.slots&(1u<<s))&&w.board[s].present&&s!=w.target.origin;output[63]=w.target.kind!=T_HATCHERY_SALE;return;}
+ if(w.target.kind){for(int s=1;s<=7;s++)output[s+33]=(w.target.slots&(1u<<s))&&w.board[s].present&&s!=w.target.origin;output[CHOICE_FOOTER_ACTION]=w.target.kind!=T_HATCHERY_SALE;return;}
  if(w.choice_count){const auto& c=w.choices[w.choice_order[0]];bool any=false;int first=-1;
   for(int i=0;i<c.count;i++){bool allow=c.options[i].accepts_mouse;if(allow&&first<0)first=i;
    if(c.purpose==C_HERO_EVOLUTION&&allow){allow=false;for(int s=1;s<=7;s++)if(w.board[s].present)for(int j=0;j<w.board[s].unit_count;j++)allow|=bool(evolution_target(w.board[s].units[j],c.options[i]));}
    if(c.purpose==C_HERO_STARPORT)allow&=c.options[i].value!=w.hero_state[H_STARPORT_MODE];output[53+i]=allow;any|=allow;
   }if(c.purpose==C_HERO_EVOLUTION&&!any&&first>=0)output[53+first]=true;
-  output[63]=c.footer&&(c.footer!=F_EVOLUTION_REFRESH||w.hero_state[H_EVOLUTION_FREE]||w.player[P_MINERALS]>=1);return;
+  output[CHOICE_FOOTER_ACTION]=c.footer&&(c.footer!=F_EVOLUTION_REFRESH||w.hero_state[H_EVOLUTION_FREE]||w.player[P_MINERALS]>=1);return;
  }
  output[0]=output[3]=true;output[HERO_SKILL_ACTION]=hero_available();
  output[1]=!w.player[P_BLOCK_REFRESH]&&(w.player[P_FREE_REFRESH]>0||w.player[P_MINERALS]>=w.player[P_REFRESH_COST]);
