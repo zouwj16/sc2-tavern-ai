@@ -51,14 +51,21 @@ def fixture(root):
 def test_new_specialists_are_merged_from_registry_and_cli(tmp_path):
     runtime,template,request=fixture(tmp_path)
     path=model(tmp_path/'defaults/infestor.pt',51)
-    template['teachers'].append(dict(name='infestor',hero='感染虫',checkpoint=path,sha256=file_hash(path)))
+    template['teachers'].append(dict(name='infestor',hero='感染虫',checkpoint=path))
+    path=model(tmp_path/'defaults/archon.pt',53)
+    template['teachers'].append(dict(name='archon',hero='执政官',checkpoint=path,sha256=file_hash(path)))
     path=model(tmp_path/'new-kerrigan.pt',52)
-    request['rl_models']=parse_models([f'{role}={source}' for role,source in request['rl_models'].items()]+[f'kerrigan={path}'])
+    medic=model(tmp_path/'new-medic.pt',54)
+    request['rl_models']=parse_models([f'{role}={source}' for role,source in request['rl_models'].items()]
+                                      + [f'kerrigan={path}', f'medic={medic}'])
     config=configure(template,runtime,request)
-    assert [(t['name'],t['hero']) for t in config['teachers'][4:]]==[('swann','斯旺'),('infestor','感染虫'),('kerrigan','凯瑞甘')]
+    assert [(t['name'],t['hero']) for t in config['teachers'][4:]]==[
+        ('swann','斯旺'),('infestor','感染虫'),('kerrigan','凯瑞甘'),('archon','执政官'),('medic','医疗兵')]
     origins=gpu.read(runtime/'RL_MODELS.json')['models']
     assert origins['infestor']['update']==51 and origins['kerrigan']['update']==52
-    assert '3 专项' in config['teacher_display_detail']
+    assert origins['infestor']['source_sha256']==file_hash(tmp_path/'defaults/infestor.pt')
+    assert origins['archon']['update']==53 and origins['medic']['update']==54
+    assert '5 专项' in config['teacher_display_detail']
 
 
 def test_supplied_runs_take_best_freeze_weights_and_prepare_sealed_job(tmp_path):

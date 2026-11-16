@@ -6,7 +6,8 @@ from pathlib import Path
 BASE = ('T', 'P', 'Z', 'N')
 SPECIALISTS = {'swann': '斯旺', 'evolution': '进化腔', 'mengsk': '蒙斯克',
                'tychus': '泰凯斯', 'mothership-core': '母舰核心',
-               'reaper': '收割者', 'infestor': '感染虫', 'kerrigan': '凯瑞甘'}
+               'reaper': '收割者', 'infestor': '感染虫', 'kerrigan': '凯瑞甘',
+               'archon': '执政官', 'medic': '医疗兵'}
 
 
 def parse_models(values):
@@ -83,7 +84,7 @@ def configure(template, runtime, request):
             source = default['checkpoint']
         path = checkpoint_path(source, request['root'], request['storage_root'])
         record = freeze_weights(path, runtime/'models'/f'{role}.pt',
-                                default['sha256'] if role not in sources else None)
+                                default.get('sha256') if role not in sources else None)
         records[role] = record
         teachers.append(dict(name=role, hero=hero, checkpoint=record['checkpoint'], sha256=record['sha256']))
     source = request.get('student') or config['student']

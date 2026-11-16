@@ -62,7 +62,7 @@ def parser():
         else:
             c.add_argument('--distill-config', default='configs/training/distill.json', help='repository-relative distillation config')
             c.add_argument('--rl-models', nargs='+', metavar='ROLE=MODEL',
-                                help='one-command merge: T=... P=... Z=... N=...; run names use best.pt; optional swann/evolution/mengsk/tychus/mothership-core/reaper/infestor/kerrigan overrides')
+                           help='one-command merge: T=... P=... Z=... N=...; run names use best.pt; optional swann/evolution/mengsk/tychus/mothership-core/reaper/infestor/kerrigan/archon/medic overrides')
             c.add_argument('--student', help='student run/directory/checkpoint for --rl-models (default: approved pretrained student)')
     return p
 
@@ -110,7 +110,7 @@ def menu():
         arguments = ['distill', '--rl-models']
         for role in ('T', 'P', 'Z', 'N'):
             arguments.append(role+'='+input(role+'族 RL 模型（run名、目录或.pt）: ').strip())
-        arguments += shlex.split(input('专项替换（如 swann=run名；回车沿用已选五专项）: '))
+        arguments += shlex.split(input('专项替换（如 swann=run名；回车沿用默认专项老师）: '))
         student = input('学生底座（回车使用默认已训练学生）: ').strip()
         if student: arguments += ['--student', student]
     else: raise ValueError('请选择 1–3')

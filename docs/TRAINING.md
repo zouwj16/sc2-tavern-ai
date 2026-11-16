@@ -168,7 +168,7 @@ Distillation needs about 64 GB of free RAM for its decision history. Set
 `"wait_for_dashboard": true` in the config if you want the job to wait until the
 dashboard shows its baseline before training.
 
-Private deployments can register the five specialist teachers in the local
+Private deployments can register the ten specialist teachers in the local
 configuration with `required_specialists: true`; they are then automatically
 included even when only the four new RL teachers are supplied. `--base-only`
 explicitly omits them. An incomplete required registry refuses the launch.

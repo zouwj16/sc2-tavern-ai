@@ -18,7 +18,9 @@
       {"name": "mothership-core", "hero": "母舰核心", "checkpoint": ".local/models/specialists/mothership-core.pt"},
       {"name": "reaper", "hero": "收割者", "checkpoint": ".local/models/specialists/reaper.pt"},
       {"name": "infestor", "hero": "感染虫", "checkpoint": ".local/models/specialists/infestor.pt"},
-      {"name": "kerrigan", "hero": "凯瑞甘", "checkpoint": ".local/models/specialists/kerrigan.pt"}
+      {"name": "kerrigan", "hero": "凯瑞甘", "checkpoint": ".local/models/specialists/kerrigan.pt"},
+      {"name": "archon", "hero": "执政官", "checkpoint": ".local/models/specialists/archon.pt"},
+      {"name": "medic", "hero": "医疗兵", "checkpoint": ".local/models/specialists/medic.pt"}
     ]
   }
 }
