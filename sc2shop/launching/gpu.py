@@ -106,7 +106,10 @@ def prepare_train(runtime, request, plan):
     kind = checkpoint.get('architecture', {}).get('kind', '')
     if kind != 'gpu-compact-mlp' and not kind.startswith('gpu-entity'):
         raise ValueError('CUDA PPO requires a GPU student checkpoint, got '+(kind or 'a legacy Torch checkpoint'))
-    origin = dict(path=str(weights), sha256=sha(weights), update=checkpoint['update'], steps=checkpoint['steps'])
+    source_origin = checkpoint.get('origin') or {}
+    origin = dict(path=str(weights), sha256=sha(weights),
+                  update=checkpoint.get('update', checkpoint.get('updates', source_origin.get('update'))),
+                  steps=checkpoint.get('steps', source_origin.get('steps')))
     stage = request.get('continuation', False)
     if request.get('balanced_reward'):
         profile['initial_live_rules']['permanent']['card_race_multipliers']=dict(zip(
