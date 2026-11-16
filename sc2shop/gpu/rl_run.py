@@ -104,7 +104,7 @@ def run(runtime,config):
         separate_curve=bool(config.get('stage_continuation')),initial_steps=config.get('initial_steps',0),initial_update=config.get('initial_update',0)))
     torch.manual_seed(config['seed'])
     env=DeviceStorage(config['batch'],root/'cache'/folder.name/'kernels',
-        pool_copies=profile['live_rules_effective']['pool_copies'],**device_options(profile))
+        pool_copies=profile['live_rules_effective']['pool_copies'],training=True,**device_options(profile))
     if config.get('scenario_reset'):
         from .scenarios import ScenarioReset
         spec=config['scenario_reset']

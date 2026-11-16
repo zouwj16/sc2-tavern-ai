@@ -19,7 +19,8 @@ def fit(trainer, profile, config, build, elapsed, emit):
     from .evaluation import device_options
     from sc2shop.native.rules import default_packs
     started=time.perf_counter();batch=1024;horizon=512;minibatch=16384
-    device=DeviceStorage(batch,build,pool_copies=profile['live_rules_effective']['pool_copies'],**device_options(profile))
+    device=DeviceStorage(batch,build,pool_copies=profile['live_rules_effective']['pool_copies'],
+                         training=True,**device_options(profile))
     seeds=np.arange(batch,dtype=np.int64)+config['seed']+10000000
     from .hero_scope import balanced_heroes
     device.reset(torch.as_tensor(seeds,device='cuda'),torch.tensor(balanced_heroes(profile,batch),device='cuda',dtype=torch.int32),

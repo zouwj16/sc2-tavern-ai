@@ -1,6 +1,7 @@
 #pragma once
 #include "hero_menus.cuh"
 namespace tavern {
+constexpr int SCIENCE_VESSEL_HERO=51;
 __device__ bool Engine::thor_option(int slot,int id)const{
  const auto& c=w.board[slot];if(!field(t,id,PRESENT)||id==128||field(t,id,TIER)!=c.tier||field(t,id,RACE)!=c.race||field(t,id,PACK)!=1||field(t,id,IDENTITY)==2||field(t,id,IDENTITY)==4)return false;
  return c.behavior!=NORMAL||c.role_count!=1||c.roles[0].variant_count>0||THOR_EFFECT_GROUP[id]!=THOR_EFFECT_GROUP[c.roles[0].template_id];
@@ -24,7 +25,7 @@ __device__ bool Engine::hero6_available()const{
  if(hero==54)return h[H_FIREBAT_USES]<6&&slots();
  if(hero==52||hero==58||hero==62||hero==63||h[H_USED])return false;
  if(hero==56)return true;
- if(hero==51){bool sample=false;for(int s=1;s<=7;s++)sample|=w.board[s].present&&w.board[s].template_id==-10;return h[H_SCIENCE_USES]>0&&(sample||__popc(slots())<7);}
+ if(hero==SCIENCE_VESSEL_HERO){bool sample=false;for(int s=1;s<=7;s++)sample|=w.board[s].present&&w.board[s].template_id==-10;return h[H_SCIENCE_USES]>0&&(sample||__popc(slots())<7);}
  if(hero==59)return h[H_RAVAGER_CHARGES]>0&&hero6_targets();
  if(hero==55){if(h[H_MEDIVAC_COUNT]>=500)return false;for(int s=1;s<8;s++)if(w.shop[s])return true;return false;}
  if(hero==57){if(slots())return true;for(int s=1;s<15;s++)if(w.shop[s])return true;return false;}
@@ -48,7 +49,7 @@ __device__ void Engine::hero6_activate(){
  int hero=w.hero,*h=w.hero_state;
  if(hero==50){h[H_GHOST_EMP]=1-h[H_GHOST_EMP];h[H_GHOST_CHANGED_ROUND]=w.round;}
  else if(hero==56){h[H_USED]=1;h[H_OVERLORD_ENTRY_SPENT]=h[H_OVERLORD_SALE_SPENT]=0;}
- else if(hero==51){int s=0;for(int j=1;j<=7;j++)if(w.board[j].present&&w.board[j].template_id==-10){s=j;break;}if(!s){s=1;while(w.board[s].present)s++;auto& c=w.board[s];c={};c.present=1;c.template_id=-10;c.tier=1;c.race=3;c.identity=5;c.flags=GOLD;c.location=s;c.instance_id=++w.next_board_id;}for(int i=0;i<h[H_SCIENCE_COUNT];i++)if(w.hero_units[i])grant(s,w.hero_units[i],1);h[H_SCIENCE_USES]--;h[H_USED]=1;}
+ else if(hero==SCIENCE_VESSEL_HERO){int s=0;for(int j=1;j<=7;j++)if(w.board[j].present&&w.board[j].template_id==-10){s=j;break;}if(!s){s=1;while(w.board[s].present)s++;auto& c=w.board[s];c={};c.present=1;c.template_id=-10;c.tier=1;c.race=3;c.identity=5;c.flags=GOLD;c.location=s;c.instance_id=++w.next_board_id;}for(int i=0;i<h[H_SCIENCE_COUNT];i++)if(w.hero_units[i])grant(s,w.hero_units[i],1);h[H_SCIENCE_USES]--;h[H_USED]=1;}
  else if(hero==54){float value=0;for(int s=1;s<=7;s++)if(live(w.board[s]))value+=card_value(s);for(int s=1;s<=7;s++)remove_card(s);for(int i=0,n=int(value)/2000;i<n;i++){prepare_discover(-1,5,5);Choice& c=new_choice();for(int j=1;j<=3;j++){int id=take_discover(j);if(id)choice_option(c,{1,id,1,0,1,0,0,0});}if(!c.count)close_choice(c.id);}h[H_FIREBAT_USES]++;}
  else if(hero==55){Choice& c=new_choice(C_HERO_MEDIVAC_LOAD);c.return_unselected=0;for(int s=1;s<8;s++)if(w.shop[s])choice_option(c,{2,w.shop[s],s,0,1,0,0,0});}
  else if(hero==60)hero6_adun();
@@ -91,7 +92,7 @@ __device__ void Engine::outlaw_event(int slot,Event e){
 __device__ void Engine::hero6_event(int kind,int slot,Card* sold){
  int hero=w.hero,*h=w.hero_state;
  if(kind==HERO_INIT){
-  if(hero==51)h[H_SCIENCE_USES]=2;else if(hero==59)h[H_RAVAGER_CHARGES]=1;else if(hero==62)h[H_ZERATUL_REQUIRED]=3;
+  if(hero==SCIENCE_VESSEL_HERO)h[H_SCIENCE_USES]=2;else if(hero==59)h[H_RAVAGER_CHARGES]=1;else if(hero==62)h[H_ZERATUL_REQUIRED]=3;
   else if(hero==52){minerals(w,-3);enter_card(151,1);auto& c=w.board[1];c.behavior=OUTLAW;c.role_count=0;for(int i=0;i<21;i++)c.custom[i]=0;c.custom[24]=1;}
   else if(hero==60){for(int i=0;i<50;i++){int id=i<35?draw(w,t,-randint(w,2,6)):randint(w,4,40);w.hero_catalog[i][0]=i<35?1:3;w.hero_catalog[i][1]=id;w.hero_catalog[i][2]=i<35?field(t,id,TIER)*3:30;if(i<35)return_card(w,t,id);}for(int i=0;i<50;i++){int j=bounded(w,50);for(int k=0;k<3;k++){int v=w.hero_catalog[i][k];w.hero_catalog[i][k]=w.hero_catalog[j][k];w.hero_catalog[j][k]=v;}}for(int i=0;i<5;i++)w.hero_offers[i]=i;h[H_ADUN_CURSOR]=5;}
  }
@@ -105,7 +106,7 @@ __device__ void Engine::hero6_event(int kind,int slot,Card* sold){
     remove_card(target);
    }minerals(w,12);
   }
-  if(hero==51||hero==55||hero==56)h[H_USED]=0;
+  if(hero==SCIENCE_VESSEL_HERO||hero==55||hero==56)h[H_USED]=0;
   if(hero==56)h[H_OVERLORD_ENTRY_SPENT]=h[H_OVERLORD_SALE_SPENT]=1;else if(hero==62)h[H_ZERATUL_STREAK]=0;
   else if(hero==55&&h[H_MEDIVAC_COUNT]){int unique[TEMPLATE_COUNT],n=0;for(int i=0;i<h[H_MEDIVAC_COUNT];i++){int id=w.hero_stock[i];bool seen=false;for(int j=0;j<n;j++)seen|=unique[j]==id;if(!seen)unique[n++]=id;}for(int i=0;i<n;i++){int j=bounded(w,n),v=unique[i];unique[i]=unique[j];unique[j]=v;}Choice& c=new_choice(C_HERO_MEDIVAC_BUY,0,F_MEDIVAC_DECLINE);c.return_unselected=0;for(int i=0;i<min(n,5);i++)choice_option(c,{1,unique[i],1,0,1,0,0,0});choice_option(c,{0,0,0,0,1,0,0,0});minerals(w,-2);}
  }
@@ -114,7 +115,7 @@ __device__ void Engine::hero6_event(int kind,int slot,Card* sold){
   else if(hero==63){const int units[]={U_HybridReaver,U_HybridNemesis,U_HybridDestroyer,U_HybridBehemoth2,U_HybridDominatorVoid,U_HybridGeneral};for(int tier=1;tier<=6;tier++){unsigned mask=0;int races[3]={},n=0;for(int s=1;s<=7;s++)if(live(w.board[s])&&w.board[s].tier==tier&&w.board[s].race<3){n++;races[w.board[s].race]++;mask|=1u<<s;}for(int i=0,count=min(n/2,n-max(races[0],max(races[1],races[2])));i<count;i++){int s=__ffs(mask)-1;mask&=~(1u<<s);grant(s,units[tier-1],1);}}}
  }
  else if(kind==HERO_ENTERED){auto& c=w.board[slot];
-  if(hero==51&&h[H_SCIENCE_USES]&&h[H_SCIENCE_COUNT]<200){int u=0;float best=-INFINITY;for(int i=0;i<c.unit_count;i++)if(!(t.unit_flags[c.units[i]]&(1<<8))&&economic(t,c.units[i])>best){u=c.units[i];best=economic(t,u);}w.hero_units[h[H_SCIENCE_COUNT]++]=u;}
+  if(hero==SCIENCE_VESSEL_HERO&&h[H_SCIENCE_USES]&&h[H_SCIENCE_COUNT]<200){int u=0;float best=-INFINITY;for(int i=0;i<c.unit_count;i++)if(!(t.unit_flags[c.units[i]]&(1<<8))&&economic(t,c.units[i])>best){u=c.units[i];best=economic(t,u);}w.hero_units[h[H_SCIENCE_COUNT]++]=u;}
   else if(hero==56&&!h[H_OVERLORD_ENTRY_SPENT]){int kinds[200],n=0;for(int i=0;i<c.unit_count;i++)if(!(t.unit_flags[c.units[i]]&(1<<8)))kinds[n++]=c.units[i];int count=min((n+4)/5,200-c.unit_count);if(n)for(int i=0;i<count;i++){int j=randint(w,i,n-1),u=kinds[i];kinds[i]=kinds[j];kinds[j]=u;grant(slot,kinds[i],1);}h[H_OVERLORD_ENTRY_SPENT]=1;}
   else if(hero==62){int race=c.race;bool eligible=c.tier>=3&&!h[H_ZERATUL_DONE0+race];h[H_ZERATUL_STREAK]=eligible&&race==h[H_ZERATUL_RACE]?h[H_ZERATUL_STREAK]+1:int(eligible);h[H_ZERATUL_RACE]=race;if(eligible&&h[H_ZERATUL_STREAK]>=h[H_ZERATUL_REQUIRED]){h[H_ZERATUL_DONE0+race]=1;h[H_ZERATUL_STREAK]=0;h[H_ZERATUL_REQUIRED]+=2;prepare_discover(race,w.player[P_TIER],w.player[P_TIER]);Choice& choice=new_choice();for(int i=1;i<=3;i++){int id=take_discover(i);if(id)choice_option(choice,{1,id,1,0,1,0,0,0});}if(!choice.count)close_choice(choice.id);}}
  }

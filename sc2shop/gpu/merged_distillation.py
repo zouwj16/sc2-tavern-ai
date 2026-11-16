@@ -99,7 +99,7 @@ def run(runtime, config):
     validate_model_scope(saved['model'],{})
     profile.update(gpu_observation_encoding=saved['architecture']['observation_encoding'], hero='', hero_pool=NAMES)
     build = root/'cache'/config['run_name']
-    env = DeviceStorage(config['batch'],build,**device_options(profile))
+    env = DeviceStorage(config['batch'],build,training=True,**device_options(profile))
     architecture = saved['architecture']
     model = student(env,architecture); model.load_state_dict(saved['model'],strict=True)
     router = Router(env,config['teachers'],config['router_scales'])
@@ -161,7 +161,7 @@ def run(runtime, config):
         # value term about tenfold and slowed policy learning. Measure the scale
         # over teacher-played episodes on a side batch; the global RNG and the
         # training worlds are untouched.
-        scale_env=DeviceStorage(config.get('value_scale_batch',1024),build,**device_options(profile))
+        scale_env=DeviceStorage(config.get('value_scale_batch',1024),build,training=True,**device_options(profile))
         reset(scale_env,cases(balanced_heroes(profile,scale_env.batch),config['seed']+1))
         router.reset(scale_env.batch)
         generator=torch.Generator(device='cuda');generator.manual_seed(config['seed'])

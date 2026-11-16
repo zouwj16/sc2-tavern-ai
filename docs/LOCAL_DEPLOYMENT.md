@@ -59,7 +59,15 @@ round-one resets. Collection, conditional probes and reset benchmarks share the
 maintained `scripts/scenario_curriculum.py` entry; scenario files are never public
 launch defaults or deployment assets.
 
-## Hot training sale bans
+## Training action restrictions
+
+CUDA PPO and online distillation allow the Science Vessel hero's active skill
+from round 9 onward. The first eight rounds still collect samples through the
+hero's passive effect. The action restriction encodes the training prior that
+the active skill is most useful late in the game. Standalone evaluation and
+the map use normal skill timing.
+
+### Hot training sale bans
 
 CUDA PPO runs accept a permanent `banned_card_sales` list in `live_rules.json`.
 Use the maintained publisher on the GPU host; it preserves all other live rules:

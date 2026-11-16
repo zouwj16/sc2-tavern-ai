@@ -1,6 +1,7 @@
 #pragma once
 #include "hero_actions.cuh"
 namespace tavern {
+constexpr int HERO_SKILL_ACTION=64;
 __device__ void Engine::sell(int slot){
  auto& original=w.board[slot];if(original.behavior==FACTORY){original.present=0;w.player[P_SELECTED_CARD]=p(w,"gv_玩家正在出售的卡牌")=0;p(w,"gv_是否需要重载挂件")=1;p(w,"gv_反应堆额外生产已更新")=0;return;}
  hero_event(HERO_SOLD,slot,&original);bool hunter=original.template_id==67&&original.behavior==NORMAL;
@@ -38,7 +39,7 @@ __device__ void Engine::start_rewards(){
 }
 __device__ void Engine::apply(int action){
  bool purchase=action>=4&&action<20;int purchased=purchase?w.shop[(action-4)%8+1]:0;bool store_triple=action<12&&purchase&&triple_possible(purchased),discount=w.player[P_PRICE]>0||w.player[P_TRIPLE_PRICE]>0;
- if(action==64){hero_activate();return;}
+ if(action==HERO_SKILL_ACTION){hero_activate();return;}
  if(action>=34&&action<41&&w.hero_state[H_STAGE]){hero_select(action-33);return;}
  if(action==0){
   w.phase=1;hero_event(HERO_ROUND_END);end_rewards();hero_event(HERO_EXTRA_END);emit({ROUND_END,0,nullptr});hero_event(HERO_FOURTH_END);float parts[8];w.round_scores[round_score_slot(w.round)]=score(parts);completed_reward=reward_score(parts);
@@ -108,7 +109,7 @@ __device__ void Engine::legal(bool* output)const{
   }if(c.purpose==C_HERO_EVOLUTION&&!any&&first>=0)output[53+first]=true;
   output[63]=c.footer&&(c.footer!=F_EVOLUTION_REFRESH||w.hero_state[H_EVOLUTION_FREE]||w.player[P_MINERALS]>=1);return;
  }
- output[0]=output[3]=true;output[64]=hero_available();
+ output[0]=output[3]=true;output[HERO_SKILL_ACTION]=hero_available();
  output[1]=!w.player[P_BLOCK_REFRESH]&&(w.player[P_FREE_REFRESH]>0||w.player[P_MINERALS]>=w.player[P_REFRESH_COST]);
  output[2]=w.player[P_CAN_UPGRADE]&&w.player[P_TIER]<6&&w.player[P_MINERALS]>=w.player[P_TAVERN_COST];
  int board=__popc(slots()),reserve=0;for(int s=9;s<15;s++)reserve+=bool(w.shop[s]);
