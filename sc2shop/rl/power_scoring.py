@@ -26,6 +26,9 @@ def battlefield_aura_bonus(env):
         return context['aura']
     present = {unit.type for card in env.state.board[1:] if card is not None
                for unit in score.card(card).real_units if unit.type in UNIT_AURA_COEFFICIENTS}
+    if env.state.hero == '干扰者':
+        present.update(unit.type for unit in env.state.temporary_units
+                       if not unit.phantom and unit.type in UNIT_AURA_COEFFICIENTS)
     # Fixed iteration order also makes this deterministic across worker processes.
     result = sum(value for unit, value in UNIT_AURA_COEFFICIENTS.items() if unit in present)
 
