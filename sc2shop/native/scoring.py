@@ -5,6 +5,7 @@ original arithmetic order are retained; counts do not replace weighted sums.
 """
 from contextlib import contextmanager
 from functools import cached_property
+from .combat_units import combat_cards
 
 
 # 挂件连携 (upgrade definition 14): matching Reactor or TechLab/TechReactor
@@ -254,9 +255,7 @@ class ScoreContext:
     def zeratul_coverage(self):
         if 'zeratul_coverage' not in self.cache:
             count = 0
-            for card in self.env.state.board[1:]:
-                if card is None:
-                    continue
+            for _, card in combat_cards(self.env):
                 for unit in self.card(card).real_units:
                     if unit.type == 'ZeratulVoidAiur01':
                         count += 1

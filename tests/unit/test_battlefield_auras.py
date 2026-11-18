@@ -3,6 +3,7 @@ import pytest
 from sc2shop.native.state import Card, Unit
 from sc2shop.rl.native_environment import NativeTrainingEnv
 from sc2shop.rl.power_scoring import battlefield_aura_bonus
+from sc2shop.native.scoring import context_for
 
 
 @pytest.mark.parametrize('hero', ['干扰者', '王虫'])
@@ -25,3 +26,14 @@ def test_temporary_reinforcements_supply_battlefield_auras(hero):
     assert battlefield_aura_bonus(env) == pytest.approx(.31)
     env.state.hero = '雷诺'
     assert battlefield_aura_bonus(env) == pytest.approx(.08)
+
+
+@pytest.mark.parametrize('hero', ['干扰者', '王虫'])
+def test_reinforcement_zeratul_uses_the_same_shield_aura_scope(hero):
+    env = NativeTrainingEnv(hero=hero, power_scoring_v7=True, power_auras_v8=True)
+    env.reset(17)
+    env.state.board = [None] * 8
+    env.state.temporary_units = [Unit('ZeratulVoidAiur01'), Unit('ZeratulVoidAiur01', phantom=True)]
+    assert context_for(env).zeratul_coverage() == pytest.approx(.5)
+    env.state.temporary_units += [Unit('ZeratulVoidAiur01')] * 3
+    assert context_for(env).zeratul_coverage() == pytest.approx(1.)

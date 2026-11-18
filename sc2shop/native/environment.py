@@ -15,6 +15,7 @@ from .events import Event, EventDispatcher, EventKind
 from . import heroes, scoring
 from .pool import CardPool
 from .snapshot_copy import clone_state
+from .combat_units import combat_cards
 from .rules import default_packs, load_rules, APPLIED_FIXES
 from .map_ai13 import VERSION as MAP_VERSION, PROGRAM_SHA256 as MAP_PROGRAM_SHA256, MAP_SHA256
 from .state import (Action, Card, CardChoice, ChoiceOption, GameState, InvalidAction,
@@ -121,12 +122,9 @@ class NativeEconomy:
             return races[template.race if template else card.race]
         from .heroes_sixth import combat_scope
         with combat_scope(self), scoring.scoring_scope(self, unit_values=unit_values):
-            value = sum(self.card_power(card, self.state.positions['gv_献祭卡牌额外资源'][slot])
-                        * (factor(card) if factors else 1.)
-                        for slot, card in enumerate(self.state.board) if card is not None)
-            if self.state.hero in ('干扰者','王虫') and self.state.temporary_units:
-                value += self.card_power(Card(0, '临时援军', 0, 3, 5, 0,
-                                              self.state.temporary_units, [], ''))
+            value = sum(self.card_power(card, self.state.positions['gv_献祭卡牌额外资源'][slot] if slot else 0)
+                        * (factor(card) if factors and slot else 1.)
+                        for slot, card in combat_cards(self))
         if cache is not None:
             cache['power'] = value
         return value

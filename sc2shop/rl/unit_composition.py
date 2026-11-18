@@ -1,13 +1,12 @@
 """Terminal army composition by exact unit ID, independent of prices/supply."""
 from collections import Counter
+from ..native.combat_units import combat_cards
 
 PROTOCOL = 'final-unit-composition-v1'
 
 
 def measure(env):
-    units = [u for card in env.state.board[1:] if card is not None for u in card.units]
-    if env.state.hero in ('干扰者', '王虫'):
-        units.extend(env.state.temporary_units)
+    units = [u for _, card in combat_cards(env) for u in card.units]
     return dict(Counter(u.type for u in units if not u.phantom))
 
 

@@ -3,6 +3,8 @@
 Share the retained fraction across cards so moving ships cannot evade the rule.
 Economic values and observations keep their original tables.
 """
+from .combat_units import combat_cards
+
 UNIT = 'SJHyperion'
 FULL_COUNT = 1
 EXCESS_VALUE = .5
@@ -16,10 +18,8 @@ class DiscountValues(dict):
     def __init__(self, env, values, full_count=None):
         super().__init__()
         self.values = values
-        count = sum(u.type == UNIT and not u.phantom for card in env.state.board[1:]
-                    if card is not None for u in card.units)
-        if env.state.hero in ('干扰者','王虫'):
-            count += sum(u.type == UNIT and not u.phantom for u in env.state.temporary_units)
+        count = sum(u.type == UNIT and not u.phantom for _, card in combat_cards(env)
+                    for u in card.units)
         if full_count is None:
             full_count = getattr(env, 'live_reward_parameters', {}).get('hyperion_full_count', FULL_COUNT)
         self.kept = factor(count, full_count)

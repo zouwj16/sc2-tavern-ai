@@ -5,6 +5,7 @@ from ..native.kerrigan_power import scoring_base
 from ..native.power_buffs import golden_bonus
 from ..native.scoring import ADDON_SYNERGY_UPGRADE, context_for
 from ..native.range_buffs import UPGRADES as RANGE_UPGRADES
+from ..native.combat_units import combat_cards
 
 
 # The map triple reward draws upgrade definitions 4 through 9.
@@ -24,11 +25,8 @@ def battlefield_aura_bonus(env):
     context = score.cache
     if context is not None and 'aura' in context:
         return context['aura']
-    present = {unit.type for card in env.state.board[1:] if card is not None
+    present = {unit.type for _, card in combat_cards(env)
                for unit in score.card(card).real_units if unit.type in UNIT_AURA_COEFFICIENTS}
-    if env.state.hero in ('干扰者', '王虫'):
-        present.update(unit.type for unit in env.state.temporary_units
-                       if not unit.phantom and unit.type in UNIT_AURA_COEFFICIENTS)
     # Fixed iteration order also makes this deterministic across worker processes.
     result = sum(value for unit, value in UNIT_AURA_COEFFICIENTS.items() if unit in present)
 

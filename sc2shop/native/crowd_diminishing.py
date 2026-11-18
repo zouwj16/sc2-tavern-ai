@@ -17,7 +17,7 @@ from itertools import groupby
 import math
 
 from .scoring import context_for, undiscounted_card_power
-from .state import Card
+from .combat_units import combat_cards
 
 START = 60
 FLOOR = .2
@@ -78,10 +78,7 @@ def _stacks(env, card):
 
 
 def entries(env):
-    found = [c for c in env.state.board[1:] if c is not None]
-    if env.state.hero in ('干扰者','王虫') and env.state.temporary_units:
-        found.append(Card(0, '临时援军', 0, 3, 5, 0, env.state.temporary_units, [], ''))
-    return found
+    return [card for _, card in combat_cards(env)]
 
 
 def occupancy(env, kinds=None):

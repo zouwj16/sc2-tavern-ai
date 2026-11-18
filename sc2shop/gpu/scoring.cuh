@@ -135,27 +135,37 @@ __device__ float card_score(const Engine& e,const ScoreScene& scene,const Card& 
  int layers=0;for(int u=1;u<=40;u++)if((required&applicable)&(uint64_t(1)<<u)){int n=u==28?paired+(sun>0?independent:0):active[u];layers+=t.upgrade_definitions[u*2+1]?min(1,n):n;}
  const float bonuses[]={0,0,.02f,.04f,.08f,.16f,.32f};return result*(1+bonuses[min(6,layers)]);
 }
+struct ScoreArmy {
+ const World& world;
+ Card reinforcements{};
+ __device__ ScoreArmy(const World& value):world(value){reinforcements.race=3;}
+ __device__ bool present(int slot)const{
+  return slot==8?((world.hero==39||world.hero==56)&&world.temporary_count):world.board[slot].present;
+ }
+ __device__ const Card& card(int slot)const{return slot==8?reinforcements:world.board[slot];}
+ __device__ const uint16_t* units(int slot)const{return slot==8?world.temporary_units:world.board[slot].units;}
+ __device__ int count(int slot)const{return slot==8?world.temporary_count:world.board[slot].unit_count;}
+};
 __device__ float Engine::score(float* parts)const{
+ ScoreArmy army(w);
  ScoreScene scene{};scene.ground_coefficient=scene.hyperion=1;for(float& v:scene.crowd)v=1;
  float total=0,ground=0,support=0;bool reflected=false,raynor=false,leviathan=false,arbiter=false;int zeratul=0,hyperions=0;
- for(int s=1;s<=7;s++)if(w.board[s].present){const auto& c=w.board[s];bool gravity=has_upgrade(c,34);reflected|=gravity&&has_upgrade(c,4);scene.golden+=live(c)&&golden(c);
+ for(int s=1;s<=8;s++)if(army.present(s)){const auto& c=army.card(s);bool gravity=has_upgrade(c,34);reflected|=gravity&&has_upgrade(c,4);scene.golden+=live(c)&&golden(c);
   if(has_upgrade(c,14)){scene.reactors+=bool(unit_count(c,U_Reactor));scene.tech+=bool(unit_count(c,U_TechLab)||unit_count(c,U_TechReactor));}
-  for(int i=0;i<c.unit_count;){int u=c.units[i],repeat=score_unit_run(c.units,c.unit_count,i);hyperions+=repeat*(u==U_SJHyperion);zeratul+=repeat*(u==U_ZeratulVoidAiur01);raynor|=u==U_Raynor01;leviathan|=u==U_HotSLeviathan;arbiter|=u==U_ArbiterMP;
+  const uint16_t* units=army.units(s);int n=army.count(s);
+  for(int i=0;i<n;){int u=units[i],repeat=score_unit_run(units,n,i);hyperions+=repeat*(u==U_SJHyperion);zeratul+=repeat*(u==U_ZeratulVoidAiur01);raynor|=u==U_Raynor01;leviathan|=u==U_HotSLeviathan;arbiter|=u==U_ArbiterMP;
+   if(s==8)continue;
    if(u==U_KerriganChar){if(!scene.queen_slot)scene.queen_slot=s;if(s==scene.queen_slot)scene.queen_count+=repeat;}
    if(u==U_Pylon||u==U_VoidPylon||u==U_Reactor||u==U_TechLab||u==U_TechReactor)continue;float value=repeat*economic(t,u);total+=value;if(t.score_units[u*8+4])ground+=value;if(gravity&&t.score_units[u*8+5])support+=value;
   }
  }
- if(w.hero==39||w.hero==56)for(int i=0;i<w.temporary_count;i++){
-  int u=w.temporary_units[i];hyperions+=u==U_SJHyperion;
-  raynor|=u==U_Raynor01;leviathan|=u==U_HotSLeviathan;arbiter|=u==U_ArbiterMP;
- }
  float hyperion_full=t.score_parameters[8];if(hyperions>hyperion_full)scene.hyperion=(hyperion_full+.5f*(hyperions-hyperion_full))/hyperions;
  float g=reflected?1:total?fminf(1,support/(.3f*total)):0;scene.ground_coefficient=total?1-.3f*(ground/total)*(1-g):1;
  scene.battlefield=.08f*raynor+.08f*leviathan+.15f*arbiter;scene.coverage=zeratul?fminf(1,.25f+.25f*zeratul):0;int construct=aura(77);scene.projection_source=construct?(golden(w.board[construct])?2:1):0;
- float occupancy[22]={};Card empty{};empty.race=3;
- for(int s=1;s<=8;s++){const Card& c=s==8?empty:w.board[s];if(s==8?((w.hero!=39&&w.hero!=56)||!w.temporary_count):!c.present)continue;
+ float occupancy[22]={};
+ for(int s=1;s<=8;s++){if(!army.present(s))continue;const Card& c=army.card(s);
   int counts[41]={};for(int i=0;i<c.upgrade_count;i++)counts[c.upgrades[i]]++;if(s!=8)hero_combat_counts(w,counts);if(counts[5]&&score_active(t,5))continue;
-  const uint16_t* units=s==8?w.temporary_units:c.units;int n=s==8?w.temporary_count:c.unit_count;
+  const uint16_t* units=army.units(s);int n=army.count(s);
   float size=powf(1.15f,2*(score_active(t,13)?counts[13]:0))*powf(.85f,2*(score_active(t,36)?counts[36]:0));
   for(int i=0;i<n;){int u=units[i],repeat=score_unit_run(units,n,i),index=t.crowd_index[u];if(index){float base=t.score_units[u*8+1];occupancy[index-1]+=repeat*t.score_units[u*8+2]*size*base/(base+extra_range(*this,c,counts,u));}}
  }
@@ -165,9 +175,8 @@ __device__ float Engine::score(float* parts)const{
   while(end<n){int u=t.crowd_ids[order[end]];float other=t.reward_values[u]*(t.score_units[u*8+4]?scene.ground_coefficient:1);if(other!=value)break;amount+=occupancy[order[end++]];}
   float kept=amount?(crowd_integral(position+amount)-crowd_integral(position))/amount:1;for(int j=i;j<end;j++)scene.crowd[order[j]+1]=kept;position+=amount;i=end;
  }
- float result=0;for(int s=1;s<=7;s++){float value=w.board[s].present?card_score(*this,scene,w.board[s],s,w.board[s].units,w.board[s].unit_count):0;result+=value;if(parts)parts[s-1]=value;}
- float temporary=(w.hero==39||w.hero==56)&&w.temporary_count?card_score(*this,scene,empty,0,w.temporary_units,w.temporary_count):0;
- if(parts)parts[7]=temporary;return result+temporary;
+ float result=0;for(int s=1;s<=8;s++){float value=army.present(s)?card_score(*this,scene,army.card(s),s==8?0:s,army.units(s),army.count(s)):0;result+=value;if(parts)parts[s-1]=value;}
+ return result;
 }
 __device__ float Engine::reward_score(const float* parts)const{
  float values[8];if(!parts){score(values);parts=values;}
