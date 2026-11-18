@@ -5,8 +5,9 @@ from sc2shop.rl.native_environment import NativeTrainingEnv
 from sc2shop.rl.power_scoring import battlefield_aura_bonus
 
 
-def test_disruptor_reserve_units_supply_battlefield_auras():
-    env = NativeTrainingEnv(hero='干扰者', power_scoring_v7=True, power_auras_v8=True)
+@pytest.mark.parametrize('hero', ['干扰者', '王虫'])
+def test_temporary_reinforcements_supply_battlefield_auras(hero):
+    env = NativeTrainingEnv(hero=hero, power_scoring_v7=True, power_auras_v8=True)
     env.reset(17)
     card = Card.from_template(env.rules.templates[2], 1)
     card.units = [Unit('Marine')]
@@ -22,5 +23,5 @@ def test_disruptor_reserve_units_supply_battlefield_auras():
 
     card.units.append(Unit('Raynor01'))
     assert battlefield_aura_bonus(env) == pytest.approx(.31)
-    env.state.hero = '王虫'
+    env.state.hero = '雷诺'
     assert battlefield_aura_bonus(env) == pytest.approx(.08)

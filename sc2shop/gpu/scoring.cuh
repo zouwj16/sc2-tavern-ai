@@ -147,7 +147,7 @@ __device__ float Engine::score(float* parts)const{
  }
  if(w.hero==39||w.hero==56)for(int i=0;i<w.temporary_count;i++){
   int u=w.temporary_units[i];hyperions+=u==U_SJHyperion;
-  if(w.hero==39){raynor|=u==U_Raynor01;leviathan|=u==U_HotSLeviathan;arbiter|=u==U_ArbiterMP;}
+  raynor|=u==U_Raynor01;leviathan|=u==U_HotSLeviathan;arbiter|=u==U_ArbiterMP;
  }
  float hyperion_full=t.score_parameters[8];if(hyperions>hyperion_full)scene.hyperion=(hyperion_full+.5f*(hyperions-hyperion_full))/hyperions;
  float g=reflected?1:total?fminf(1,support/(.3f*total)):0;scene.ground_coefficient=total?1-.3f*(ground/total)*(1-g):1;
