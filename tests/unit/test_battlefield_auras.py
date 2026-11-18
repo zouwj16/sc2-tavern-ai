@@ -3,7 +3,9 @@ import pytest
 from sc2shop.native.state import Card, Unit
 from sc2shop.rl.native_environment import NativeTrainingEnv
 from sc2shop.rl.power_scoring import battlefield_aura_bonus
-from sc2shop.native.scoring import context_for
+from sc2shop.native.scoring import context_for, scoring_scope
+from sc2shop.native.combat_units import combat_cards
+from sc2shop.native.shield_melee import shield_bonus
 
 
 @pytest.mark.parametrize('hero', ['干扰者', '王虫'])
@@ -35,5 +37,8 @@ def test_reinforcement_zeratul_uses_the_same_shield_aura_scope(hero):
     env.state.board = [None] * 8
     env.state.temporary_units = [Unit('ZeratulVoidAiur01'), Unit('ZeratulVoidAiur01', phantom=True)]
     assert context_for(env).zeratul_coverage() == pytest.approx(.5)
+    with scoring_scope(env):
+        _, reinforcements = next(combat_cards(env))
+        assert shield_bonus(env, reinforcements) > 0
     env.state.temporary_units += [Unit('ZeratulVoidAiur01')] * 3
     assert context_for(env).zeratul_coverage() == pytest.approx(1.)

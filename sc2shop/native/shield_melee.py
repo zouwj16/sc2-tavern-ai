@@ -81,7 +81,6 @@ def shield_bonus(env, card):
     cover = context.zeratul_coverage()
     if not cover and 19 not in card.upgrades: return 0.
     stats = context.card(card)
-    if not stats.slot: return 0.
     energy = stats.energy_strength if 19 in card.upgrades else 0.
     if not cover and not energy: return 0.
     data, result = combat_metadata(), 0.
