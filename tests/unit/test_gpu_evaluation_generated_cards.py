@@ -6,7 +6,7 @@ from sc2shop.gpu.evaluation import FullEvaluator
 from sc2shop.rl.native_environment import NativeTrainingEnv
 
 
-@pytest.mark.parametrize('rounds', [16, 18])
+@pytest.mark.parametrize('rounds', [1, 5, 10, 15, 16, 18, 21])
 def test_science_sample_with_zero_display_id_decodes_exact_power(rounds):
     native=NativeTrainingEnv(hero='科学球');native.reset(1)
     evaluator=SimpleNamespace(native=native)

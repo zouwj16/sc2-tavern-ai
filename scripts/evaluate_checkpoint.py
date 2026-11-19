@@ -79,15 +79,17 @@ def main():
     from sc2shop.rounds import TRAINING_ROUNDS
     p.add_argument('--rounds', type=int, default=TRAINING_ROUNDS,
                    help='evaluation episode length; extra rounds report power while J keeps its trained weights')
-    p.add_argument('--observation-round-cap', type=int, choices=range(1, TRAINING_ROUNDS + 1),
+    p.add_argument('--observation-round-cap', type=int,
                    help='cap only the current-round network input; actual rounds, masks and scoring advance normally')
     p.add_argument('--benchmark-iterations', type=int, default=0,
                    help='optional warmed, synchronized policy-call timing on identical initial observations')
     p.add_argument('--gpu', type=int, help='idle GPU index; default selects one')
     p.add_argument('--output', type=Path)
     a = p.parse_args()
-    if a.rounds < TRAINING_ROUNDS:
-        p.error('--rounds must include at least the training horizon')
+    if a.rounds < 1:
+        p.error('--rounds must be a positive integer')
+    if a.observation_round_cap is not None and a.observation_round_cap < 1:
+        p.error('--observation-round-cap must be a positive integer')
     if a.benchmark_iterations < 0:
         p.error('--benchmark-iterations must be nonnegative')
     if a.hero and a.output is None:
@@ -147,9 +149,10 @@ def evaluate(a, profile, checkpoints):
     cases = [seeds, balanced_heroes(profile, a.episodes), [sum(1 << p for p in default_packs(s)) for s in seeds]]
     round_cap = getattr(a, 'observation_round_cap', None)
     episode_rounds = getattr(a, 'rounds', TRAINING_ROUNDS)
+    objective_rounds = min(episode_rounds, TRAINING_ROUNDS)
     atomic_json(a.output/'cases.json', dict(seed=a.seed, cases=cases, profile=profile,
                                           observation_round_cap=round_cap, evaluation_rounds=episode_rounds,
-                                          objective_rounds=TRAINING_ROUNDS))
+                                          objective_rounds=objective_rounds))
     summary = {}
     for path in checkpoints:
         started = time.perf_counter()
@@ -180,14 +183,14 @@ def evaluate(a, profile, checkpoints):
             evaluation_scoring_protocol=profile['evaluation_scoring_protocol'],
             live_rules_revision=profile['live_rules_effective']['revision'], checkpoint=str(path),
             checkpoint_sha256=hashlib.sha256(path.read_bytes()).hexdigest(), observation_round_cap=round_cap,
-            evaluation_rounds=episode_rounds, objective_rounds=TRAINING_ROUNDS)
+            evaluation_rounds=episode_rounds, objective_rounds=objective_rounds)
         atomic_json(a.output/(path.stem+'.json'), result)
         summary[path.stem] = dict(objective=result['statistics']['mean'], final_power=final_round_value(result['rounds'])['mean'],
                                   seconds=time.perf_counter()-started, timing=timing, n=len(episodes), checkpoint=str(path),
                                   heroes=result['evaluation_heroes'])
         summary[path.stem]['observation_round_cap'] = round_cap
         summary[path.stem]['evaluation_rounds'] = episode_rounds
-        summary[path.stem]['objective_rounds'] = TRAINING_ROUNDS
+        summary[path.stem]['objective_rounds'] = objective_rounds
         iterations=getattr(a,'benchmark_iterations',0)
         if iterations:
             device.reset(*(torch.as_tensor(x,device=device.state.device,dtype=dtype)
@@ -224,7 +227,7 @@ def evaluate(a, profile, checkpoints):
             evaluation_heroes=sorted({e['hero'] for e in episodes}),
             evaluation_scoring_protocol=profile['evaluation_scoring_protocol'],
             live_rules_revision=profile['live_rules_effective']['revision'],
-            evaluation_rounds=episode_rounds, objective_rounds=TRAINING_ROUNDS)
+            evaluation_rounds=episode_rounds, objective_rounds=objective_rounds)
         result['teacher_mixture'] = {key: config.get(key) for key in
                                     ('teachers', 'router_scales', 'router_backend', 'router_chunk')}
         atomic_json(a.output/'teacher.json', result)

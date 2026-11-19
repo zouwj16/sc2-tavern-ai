@@ -101,6 +101,9 @@ class RoundMeasurements:
         weights = getattr(self.env, 'round_score_weights', None)
         if weights is None:
             weights = [getattr(self.env, 'early_score_weight', 0.) / 6] * 6 + list(self.env.late_score_weights)
+        weights = weights[:self.rounds]
+        late_weights = self.env.late_score_weights[:max(0, self.rounds - 6)]
+        early_rounds = min(6, self.rounds)
         from .reward_channels import shares
         import numpy as np
         decomposed = all(self.race_power[r] is not None for r in range(1,self.rounds+1))
@@ -118,7 +121,7 @@ class RoundMeasurements:
                     and (np.asarray(candidate) >= 0).all() and abs(sum(candidate) - 1) < 1e-6):
                 card_allocation = [float(v) for v in candidate]
         from .net_objective import penalty
-        floor_penalty=penalty(self.final,weights,self.env.round_power_floor_thresholds,
+        floor_penalty=penalty(self.final,weights,self.env.round_power_floor_thresholds[:len(weights)],
                               self.env.power_floor_penalty_coefficient) if getattr(self.env,'power_floor_enabled',False) else 0.
         return dict(net_objective=sum(w*self.final[r] for r,w in enumerate(weights,1))-floor_penalty,
                     power_floor_penalty=floor_penalty,power_metrics_protocol=PROTOCOL, rounds=dict(self.final),
@@ -129,13 +132,13 @@ class RoundMeasurements:
                     round_race_power=dict(self.race_power), race_power_protocol='weighted-round-power-prices-v1',
                     objective=sum(w*self.final[r] for r,w in enumerate(weights,1)),
                     power_objective=sum(w*self.final[r] for r,w in enumerate(weights,1)),
-                    late_objective=sum(w*self.final[r] for r,w in enumerate(self.env.late_score_weights,7)),
-                    early_power_mean=sum(self.final[r] for r in range(1,7))/6,
+                    late_objective=sum(w*self.final[r] for r,w in enumerate(late_weights,7)),
+                    early_power_mean=sum(self.final[r] for r in range(1,early_rounds+1))/early_rounds,
                     base_rounds=dict(self.base), round_tavern_levels=dict(self.levels),
-                    base_early_power_mean=sum(self.base[r] for r in range(1,7))/6,
-                    base_late_objective=sum(w*self.base[r] for r,w in enumerate(self.env.late_score_weights,7)),
-                    base_early_objective=sum(self.base[r] for r in range(1,7))/6,
-                    round10_tavern_level=self.levels[10],final_card_power=self.final_cards,
+                    base_early_power_mean=sum(self.base[r] for r in range(1,early_rounds+1))/early_rounds,
+                    base_late_objective=sum(w*self.base[r] for r,w in enumerate(late_weights,7)),
+                    base_early_objective=sum(self.base[r] for r in range(1,early_rounds+1))/early_rounds,
+                    round10_tavern_level=self.levels.get(10),final_card_power=self.final_cards,
                     **({'final_unit_count':self.final_unit_count} if self.final_unit_count is not None else {}),
                     **({'final_unit_composition':self.final_unit_composition} if self.final_unit_composition is not None else {}))
 
@@ -213,13 +216,14 @@ def aggregate(episodes):
         result.update(base_late_statistics=statistics([e['base_late_objective'] for e in episodes]),
                       base_early_statistics=statistics([e['base_early_objective'] for e in episodes]),
                       base_rounds={str(r):statistics([number(e['base_rounds'],r) for e in episodes]) for r in map(int, power_rounds)},
-                      round10_tavern_statistics=statistics([e['round10_tavern_level'] for e in episodes]),
                       power_metrics_protocol=episodes[0].get('power_metrics_protocol', 'legacy'),
                       score_definition=('Raw: real board unit values plus accumulated sacrifice resources. Final: all combat effects, race neutral; neither includes tavern rewards.'
                                         if protocols == {PROTOCOL} else
                                         'Raw: real board unit values only. Final: all combat effects, race neutral; neither includes tavern rewards.'
                                         if protocols == {'raw-and-final-neutral-v1'} else
                                         'Historical metrics; not comparable to raw/final combat power.'))
+        if all(isinstance(e.get('round10_tavern_level'), (int, float)) for e in episodes):
+            result['round10_tavern_statistics'] = statistics([e['round10_tavern_level'] for e in episodes])
     for source,target in (('entry_bonus','entry_bonus_statistics'),('protoss_t6_entries','protoss_t6_entry_statistics'),
                           ('tavern_bonus','tavern_bonus_statistics')):
         if episodes and all(isinstance(e.get(source),(int,float)) for e in episodes):
@@ -254,7 +258,9 @@ def hero_statistics(evaluation, metric='power'):
     if evaluation.get('status')!='complete' or not evaluation.get('episodes'):return {}
     grouped=defaultdict(list)
     for row in evaluation['episodes']:
-        hero=row.get('hero');rounds=row.get('rounds',{});value=rounds.get('15',rounds.get(15))
+        hero=row.get('hero');rounds=row.get('rounds',{})
+        terminal=evaluation.get('evaluation_rounds',15)
+        value=rounds.get(str(terminal),rounds.get(terminal))
         if metric=='objective':value=row.get('objective')
         if (not isinstance(hero,str) or not hero or isinstance(value,bool)
                 or not isinstance(value,(float,int)) or not isfinite(value) or (metric=='power' and value<0)):return {}

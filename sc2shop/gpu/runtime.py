@@ -113,8 +113,8 @@ class DeviceStorage:
     def __init__(self, batch, build_directory, *, device='cuda', pool_copies=None,
                  reward_parameters=None, buff_coefficients=None, round_score_weights=None,
                  unit_values=None, scale=10000., turn_limit=100, freeze_end=True, shaping=True, stack_bytes=16384, unit_encoding='ids', group_actions=False, policy_descriptors=None, hero_mask=None, card_race_multipliers=None, card_multipliers=None, training=False, episode_rounds=TRAINING_ROUNDS):
-        if type(episode_rounds) is not int or episode_rounds < TRAINING_ROUNDS:
-            raise ValueError('Evaluation must include at least the training round horizon')
+        if type(episode_rounds) is not int or episode_rounds < 1:
+            raise ValueError('Evaluation round horizon must be a positive integer')
         if training and episode_rounds != TRAINING_ROUNDS:
             raise ValueError('Extended round horizons are evaluation-only')
         self.episode_rounds = episode_rounds
