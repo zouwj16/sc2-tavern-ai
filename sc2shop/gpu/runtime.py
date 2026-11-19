@@ -49,7 +49,8 @@ class TrainingRules(C.Structure):
     _fields_ = [('weights', C.c_void_p), ('scale', C.c_float), ('floor', C.c_float * TRAINING_ROUNDS),
                 ('floor_coefficient', C.c_float), ('turn_limit', C.c_int),
                 ('freeze_end', C.c_int), ('shaping', C.c_int), ('hero_mask', C.c_uint64),
-                ('banned_card_sales', C.c_void_p), ('science_vessel_skill_min_round', C.c_int)]
+                ('banned_card_sales', C.c_void_p), ('science_vessel_skill_min_round', C.c_int),
+                ('episode_rounds', C.c_int)]
 
 
 def build(directory, tables, nvcc=None):
@@ -111,7 +112,12 @@ class DeviceStorage:
     """Batched CUDA economy, observations and training rewards."""
     def __init__(self, batch, build_directory, *, device='cuda', pool_copies=None,
                  reward_parameters=None, buff_coefficients=None, round_score_weights=None,
-                 unit_values=None, scale=10000., turn_limit=100, freeze_end=True, shaping=True, stack_bytes=16384, unit_encoding='ids', group_actions=False, policy_descriptors=None, hero_mask=None, card_race_multipliers=None, card_multipliers=None, training=False):
+                 unit_values=None, scale=10000., turn_limit=100, freeze_end=True, shaping=True, stack_bytes=16384, unit_encoding='ids', group_actions=False, policy_descriptors=None, hero_mask=None, card_race_multipliers=None, card_multipliers=None, training=False, episode_rounds=TRAINING_ROUNDS):
+        if type(episode_rounds) is not int or episode_rounds < TRAINING_ROUNDS:
+            raise ValueError('Evaluation must include at least the training round horizon')
+        if training and episode_rounds != TRAINING_ROUNDS:
+            raise ValueError('Extended round horizons are evaluation-only')
+        self.episode_rounds = episode_rounds
         if hero_mask is None:
             from .hero_scope import hero_mask as supported_mask
             hero_mask = supported_mask({})
@@ -189,7 +195,8 @@ class DeviceStorage:
         self.rules = TrainingRules(self.weights.data_ptr(), scale,
             (C.c_float*TRAINING_ROUNDS)(*(parameters.get(f'round{r}_power_floor', 0) for r in range(1,TRAINING_ROUNDS+1))),
             parameters.get('power_floor_penalty_coefficient', POWER_FLOOR_PENALTY_COEFFICIENT), turn_limit, freeze_end, shaping, hero_mask,
-            science_vessel_skill_min_round=SCIENCE_VESSEL_SKILL_MIN_TRAINING_ROUND if training else 0)
+            science_vessel_skill_min_round=SCIENCE_VESSEL_SKILL_MIN_TRAINING_ROUND if training else 0,
+            episode_rounds=episode_rounds)
         self.feature_count = self.library.observation_floats()+(7*descriptor_width if unit_encoding not in ('ids','rich-counts') else 0)+(64 if unit_encoding.startswith('rich') else 0)
         self.observed_units = 1400 if unit_encoding in ('ids','rich-counts') else 28
         self.policy_units=len(self.metadata.arrays['policy_unit_ids'])

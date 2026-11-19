@@ -22,3 +22,12 @@ def test_all_rounds_average_and_historical_dashboard_backfill():
 def test_incomplete_rounds_do_not_become_zero():
     assert 'round_power_statistics' not in aggregate([
         dict(rounds={r: 10 for r in range(7, 16)})])
+
+
+def test_extended_evaluation_keeps_rounds_seventeen_and_eighteen():
+    from sc2shop.rl.evaluation_metrics import round_power_statistics
+    episodes = [dict(rounds={str(r): r * factor for r in range(1, 19)})
+                for factor in (10, 20)]
+    result = round_power_statistics(episodes)
+    assert len(result) == 18
+    assert result['18'] == dict(mean=270., n=2)

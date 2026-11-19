@@ -10,6 +10,7 @@ struct TrainingRules {
  const float* weights; float scale,floor[TRAINING_ROUNDS],floor_coefficient;
  int turn_limit,freeze_end,shaping; uint64_t hero_mask;
  const unsigned char* banned_card_sales; int science_vessel_skill_min_round;
+ int episode_rounds;
 };
 __device__ int next_hero(World& w,const TrainingRules& rules){
  uint64_t mask=rules.hero_mask;
@@ -35,7 +36,7 @@ __device__ void training_mask(const Engine& e,bool* mask,const TrainingRules& ru
  if((rules.turn_limit&&w.turn_steps>=rules.turn_limit)||(rules.freeze_end&&w.player[P_FROZEN])){
   for(int a=0;a<ACTIONS;a++)mask[a]=a==0;return;
  }
- if(rules.freeze_end){bool goods=false;for(int s=1;s<=8;s++)goods|=w.shop[s]!=0;if(w.round==TRAINING_ROUNDS||!goods)mask[3]=false;}
+ if(rules.freeze_end){bool goods=false;for(int s=1;s<=8;s++)goods|=w.shop[s]!=0;if(w.round==rules.episode_rounds||!goods)mask[3]=false;}
  if(science_vessel_skill_delayed(w,rules))mask[HERO_SKILL_ACTION]=false;
  if(rules.banned_card_sales){
   for(int s=1;s<=7;s++){int id=w.board[s].template_id;if(w.board[s].present&&id>0&&id<TEMPLATE_COUNT&&rules.banned_card_sales[id])mask[19+s]=false;}

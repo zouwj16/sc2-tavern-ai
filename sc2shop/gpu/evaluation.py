@@ -31,6 +31,7 @@ class FullEvaluator:
         from .runtime import StaticTables, TrainingRules
         from sc2shop.rl.live_environment import LiveTrainingEnv
         self.device = device
+        self.episode_rounds = device.episode_rounds
         self.inspector = Inspector(device, build)
         self.native = LiveTrainingEnv(live_rules_effective=profile['live_rules_effective'],
             power_scoring_v7=True, power_auras_v8=True, early_tavern_bonuses=(0, 0, 0),
@@ -61,7 +62,7 @@ class FullEvaluator:
                 masks[r,index] = race == label
             masks[5,index] = race not in ('protoss', 'zerg', 'terran')
         self.race_values = masks * values
-        self.reports = torch.empty((device.batch,TRAINING_ROUNDS,56), device=values.device)
+        self.reports = torch.empty((device.batch,self.episode_rounds,56), device=values.device)
 
     def run_device(self, cases, predict):
         """Keep all round/card/race measurement on device; transfer once."""
@@ -147,7 +148,7 @@ class FullEvaluator:
         from collections import defaultdict
         episodes=[]
         for i,rounds in enumerate(rows):
-            item=RoundMeasurements(self.native);item.close()
+            item=RoundMeasurements(self.native, rounds=len(rounds));item.close()
             if unit_counts is not None:item.final_unit_count=int(unit_counts[i])
             if unit_compositions is not None:
                 item.final_unit_composition=unit_compositions[i]
@@ -187,7 +188,7 @@ class FullEvaluator:
                   for x, dtype in zip(cases, (torch.int64, torch.int32, torch.int32))))
         measurements = []
         for _ in range(d.batch):
-            item = RoundMeasurements(self.native)
+            item = RoundMeasurements(self.native, rounds=self.episode_rounds)
             item.close()
             measurements.append(item)
         times = dict(inference=0., environment=0., reporting=0.)

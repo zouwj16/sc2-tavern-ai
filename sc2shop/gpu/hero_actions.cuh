@@ -29,7 +29,7 @@ __device__ bool Engine::hero_available()const{
  int hero=w.hero;const int* h=w.hero_state;float money=w.player[P_MINERALS];
  if(hero==49)return !h[H_USED]&&hero_targets();
  if(hero>=45){if(h[H_USED])return false;return hero==45||hero==48||(hero==46&&hero_targets());}
- if(hero==35)return hero_targets();if(hero==36)return !h[H_USED]&&w.round<TRAINING_ROUNDS;
+ if(hero==35)return hero_targets();if(hero==36)return !h[H_USED]&&w.round<episode_rounds;
  if(hero==39){if(!h[H_DISRUPTOR_CHARGES])return false;for(int i=9;i<15;i++){int id=w.shop[i];if(id>0&&field(t,id,TIER)>=1&&field(t,id,TIER)<=6&&field(t,id,IDENTITY)!=3)return true;}return false;}
  if(hero==27)return h[H_SCV_CHARGES]>0&&h[H_SCV_USES]<2&&hero_targets();
  if(hero==17){if(money<h[H_MENGSK_COST])return false;for(int s=1;s<=7;s++)if(w.board[s].present)for(int i=0;i<MENGSK_CONVERSION_COUNT;i++)if(unit_count(w.board[s],MENGSK_CONVERSIONS[i][0]))return true;return false;}

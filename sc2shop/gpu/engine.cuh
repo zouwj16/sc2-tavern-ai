@@ -12,6 +12,7 @@ struct Engine {
  World* round_end=nullptr;
  float* round_metrics=nullptr;const float* race_values=nullptr;
  float completed_reward=0;
+ int episode_rounds=TRAINING_ROUNDS;
  __device__ __noinline__ unsigned slots(int race=-1)const;
  __device__ __noinline__ unsigned adjacent(int slot,int race=-1,bool left=true,bool right=true)const;
  __device__ __noinline__ bool has_role(const Card& c,int id)const;

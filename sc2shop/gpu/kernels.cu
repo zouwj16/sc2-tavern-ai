@@ -99,7 +99,7 @@ template<bool Compact,bool Rich=false,int DescriptorWidth=32,bool Histogram=fals
   for(int j=threadIdx.x;j<w.hero_state[H_MEDIVAC_COUNT];j+=32)atomicAdd(memory+POLICY_UNIT_COUNT+w.hero_stock[j],1);
   if(w.hero==60)for(int j=threadIdx.x;j<15;j+=32)memory[POLICY_UNIT_COUNT+301+j]=w.hero_catalog[w.hero_offers[j/3]][j%3];
  }
- if(threadIdx.x==0)training_mask(Engine{w,t},mask+i*ACTIONS,rules);
+ if(threadIdx.x==0){Engine e{w,t};e.episode_rounds=rules.episode_rounds;training_mask(e,mask+i*ACTIONS,rules);}
 }
 extern "C" void observe_heroes63_batch(void* worlds,StaticTables* tables,TrainingRules* rules,void* features,void* templates,void* units,void* mask,int n,void* stream){
  observation_kernel<true,true,32,false,true,true,true,true,true><<<n,32,0,(cudaStream_t)stream>>>((World*)worlds,*tables,*rules,(__half*)features,(int*)templates,(int16_t*)units,(bool*)mask,n);
@@ -118,10 +118,11 @@ extern "C" void rebase_reward_batch(void* worlds,StaticTables* tables,TrainingRu
 }
 __global__ void transition_kernel(World* worlds,StaticTables t,TrainingRules rules,const int64_t* actions,float* rewards,bool* dones,float* metrics,int n,bool autoreset,const int64_t* order,World* snapshots=nullptr,int* ended=nullptr,float* reports=nullptr,const float* race_values=nullptr){
  int i=blockIdx.x*blockDim.x+threadIdx.x;if(i>=n)return;if(order)i=order[i];World& w=worlds[i];Engine e{w,t};
+ e.episode_rounds=rules.episode_rounds;
  if(ended)ended[i]=0;
  if(w.done&&!autoreset){rewards[i]=0;dones[i]=true;return;}
  if(snapshots)e.round_end=snapshots+i;
- if(reports){e.round_metrics=reports+i*TRAINING_ROUNDS*56;e.race_values=race_values;}
+ if(reports){e.round_metrics=reports+i*rules.episode_rounds*56;e.race_values=race_values;}
  int old_round=w.round;bool was_pending=pending(w);float before=w.potential;
  int action=actions[i];
  if(!(action==HERO_SKILL_ACTION&&science_vessel_skill_delayed(w,rules))&&
@@ -129,9 +130,9 @@ __global__ void transition_kernel(World* worlds,StaticTables t,TrainingRules rul
  w.steps++;
  if(w.round!=old_round||w.done)w.turn_steps=0;
  else {w.turn_steps+=!was_pending;if(rules.turn_limit&&w.turn_steps>=rules.turn_limit&&!pending(w)){e.apply(0);w.turn_steps=0;w.forced_turns++;}}
- float reward=0;if(w.round!=old_round||w.done){reward=rules.weights[old_round-1]*e.completed_reward;reward-=rules.floor_coefficient*fmaxf(0,rules.floor[old_round-1]-w.last_public_score)*rules.weights[old_round-1];}
+ float reward=0;if((w.round!=old_round||w.done)&&old_round<=TRAINING_ROUNDS){reward=rules.weights[old_round-1]*e.completed_reward;reward-=rules.floor_coefficient*fmaxf(0,rules.floor[old_round-1]-w.last_public_score)*rules.weights[old_round-1];}
  if(ended&&(w.round!=old_round||w.done))ended[i]=old_round;
- float parts[8];float power=w.done?w.round_scores[round_score_slot(TRAINING_ROUNDS)]:e.score(parts);w.potential=(!w.done&&rules.shaping)?remaining_weight(w,rules)*e.reward_score(parts)/rules.scale:0;
+ float parts[8];float power=w.done?w.round_scores[round_score_slot(w.round)]:e.score(parts);w.potential=(!w.done&&rules.shaping)?remaining_weight(w,rules)*e.reward_score(parts)/rules.scale:0;
  rewards[i]=reward/rules.scale+w.potential-before;dones[i]=w.done;
  float* m=metrics+i*8;m[0]=w.round;m[1]=power;m[2]=w.steps;m[3]=w.forced_turns;m[4]=w.hero;m[5]=w.episode;m[6]=w.choice_count;m[7]=w.done;
  if(w.done&&autoreset){uint64_t seed=w.seed,episode=w.episode+1;int packs=w.pack_mask,version=w.rule_version;int hero=next_hero(w,rules);initialize_episode(w,t,seed,episode,hero,packs,version);w.potential=rules.shaping?remaining_weight(w,rules)*e.reward_score()/rules.scale:0;}

@@ -40,9 +40,10 @@ def card_metrics():
 
 
 class RoundMeasurements:
-    def __init__(self, env, enabled=True):
+    def __init__(self, env, enabled=True, *, rounds=TRAINING_ROUNDS):
         env = getattr(env, 'unwrapped', env)
         self.env = env
+        self.rounds = rounds
         self.original_power = env.power if enabled else None
         self.reset()
         if enabled: env.power = self.power
@@ -74,7 +75,7 @@ class RoundMeasurements:
             public_values = self.env.power_unit_values
         self.final[state.round] = self.original_power(unit_values=public_values)
         self.levels[state.round] = state.player['gv_玩家的酒馆等级']
-        if state.round == TRAINING_ROUNDS:
+        if state.round == self.rounds:
             self.final_cards = card_metrics().measure(self.env,self.original_power)
             self.final_unit_count = final_unit_count(self.env)
             from .unit_composition import measure
@@ -94,19 +95,19 @@ class RoundMeasurements:
 
     def episode(self):
         if self.original_power is None: return {}
-        if set(self.base) != set(range(1,TRAINING_ROUNDS+1)):
-            raise ValueError('Evaluation did not measure all 16 round ends')
+        if set(self.base) != set(range(1,self.rounds+1)):
+            raise ValueError('Evaluation did not measure all expected round ends')
         PROTOCOL = POWER_METRICS_PROTOCOL
         weights = getattr(self.env, 'round_score_weights', None)
         if weights is None:
             weights = [getattr(self.env, 'early_score_weight', 0.) / 6] * 6 + list(self.env.late_score_weights)
         from .reward_channels import shares
         import numpy as np
-        decomposed = all(self.race_power[r] is not None for r in range(1,TRAINING_ROUNDS+1))
+        decomposed = all(self.race_power[r] is not None for r in range(1,self.rounds+1))
         integrated = (sum((w*np.asarray(self.race_power[r]) for r,w in enumerate(weights,1)), np.zeros(3))
                       if decomposed else None)
         integrated_neutral = (sum(w*np.asarray(self.neutral_power[r]) for r,w in enumerate(weights,1))
-                              if decomposed and all(self.neutral_power[r] is not None for r in range(1,TRAINING_ROUNDS+1)) else None)
+                              if decomposed and all(self.neutral_power[r] is not None for r in range(1,self.rounds+1)) else None)
         allocation = shares(integrated) if decomposed else None
         unit_allocation = (shares([*integrated, max(0., float(integrated_neutral))])
                            if integrated is not None and integrated_neutral is not None else None)
@@ -144,7 +145,7 @@ class RoundMeasurements:
 
 def round_power_statistics(episodes):
     from math import fsum, isfinite
-    horizon = TRAINING_ROUNDS if all(TRAINING_ROUNDS in e.get('rounds', {}) or str(TRAINING_ROUNDS) in e.get('rounds', {}) for e in episodes) else 15
+    horizon = min((max(map(int, e.get('rounds', {})), default=0) for e in episodes), default=0)
     if not episodes or not all(all(r in e.get('rounds',{}) or str(r) in e.get('rounds',{}) for r in range(1,horizon+1)) for e in episodes):
         return {}
     result = {}
@@ -283,7 +284,7 @@ def evaluation_result(episodes, *, strict=False, expected_rounds=TRAINING_ROUNDS
     result=dict(metadata,status='complete',episodes=episodes,
         statistics=statistics([e['objective'] for e in episodes]),
         rounds={str(r):statistics([e['rounds'].get(r,e['rounds'].get(str(r))) for e in episodes])
-                for r in range(1,TRAINING_ROUNDS+1) if all(r in e.get('rounds',{}) or str(r) in e.get('rounds',{}) for e in episodes)},
+                for r in range(1,expected_rounds+1) if all(r in e.get('rounds',{}) or str(r) in e.get('rounds',{}) for e in episodes)},
         completion_rate=1.,failures=0,**aggregate(episodes))
     result['card_power_statistics']=card_metrics().statistics(result)
     if all('net_objective' in e for e in episodes):

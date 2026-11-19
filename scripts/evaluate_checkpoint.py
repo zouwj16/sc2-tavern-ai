@@ -77,6 +77,8 @@ def main():
                    help='optional diagnostic subset (repeatable); requires a separate explicit --output')
     p.add_argument('--seed', type=int, default=1)
     from sc2shop.rounds import TRAINING_ROUNDS
+    p.add_argument('--rounds', type=int, default=TRAINING_ROUNDS,
+                   help='evaluation episode length; extra rounds report power while J keeps its trained weights')
     p.add_argument('--observation-round-cap', type=int, choices=range(1, TRAINING_ROUNDS + 1),
                    help='cap only the current-round network input; actual rounds, masks and scoring advance normally')
     p.add_argument('--benchmark-iterations', type=int, default=0,
@@ -84,6 +86,8 @@ def main():
     p.add_argument('--gpu', type=int, help='idle GPU index; default selects one')
     p.add_argument('--output', type=Path)
     a = p.parse_args()
+    if a.rounds < TRAINING_ROUNDS:
+        p.error('--rounds must include at least the training horizon')
     if a.benchmark_iterations < 0:
         p.error('--benchmark-iterations must be nonnegative')
     if a.hero and a.output is None:
@@ -134,6 +138,7 @@ def evaluate(a, profile, checkpoints):
     from sc2shop.native.rules import default_packs
     from sc2shop.rl.evaluation_metrics import evaluation_result
     from sc2shop.rl.monitoring import atomic_json
+    from sc2shop.rounds import TRAINING_ROUNDS, final_round_value
     a.output.mkdir(parents=True, exist_ok=True)
     profile.pop('policy_descriptors', None)
     build = a.output/'kernels'
@@ -141,8 +146,10 @@ def evaluate(a, profile, checkpoints):
     seeds = np.random.default_rng(a.seed).choice(2**31-1, size=a.episodes, replace=False).tolist()
     cases = [seeds, balanced_heroes(profile, a.episodes), [sum(1 << p for p in default_packs(s)) for s in seeds]]
     round_cap = getattr(a, 'observation_round_cap', None)
+    episode_rounds = getattr(a, 'rounds', TRAINING_ROUNDS)
     atomic_json(a.output/'cases.json', dict(seed=a.seed, cases=cases, profile=profile,
-                                          observation_round_cap=round_cap))
+                                          observation_round_cap=round_cap, evaluation_rounds=episode_rounds,
+                                          objective_rounds=TRAINING_ROUNDS))
     summary = {}
     for path in checkpoints:
         started = time.perf_counter()
@@ -150,7 +157,8 @@ def evaluate(a, profile, checkpoints):
         validate_model_scope(ck['model'], profile)
         encoding = ck['architecture'].get('observation_encoding', 'descriptors')
         if device is None or encoding != device.unit_encoding:
-            device = DeviceStorage(a.episodes, build, **device_options(dict(profile, gpu_observation_encoding=encoding)))
+            device = DeviceStorage(a.episodes, build, episode_rounds=episode_rounds,
+                                   **device_options(dict(profile, gpu_observation_encoding=encoding)))
             evaluator = FullEvaluator(device, build, profile)
             descriptors = device.tables['policy_descriptors'].clone()
         table = ck['architecture'].get('policy_descriptors')
@@ -166,17 +174,20 @@ def evaluate(a, profile, checkpoints):
             return tuple(torch.utils.dlpack.from_dlpack(x)
                          for x in learner.predict(learner.params, *(jax.dlpack.from_dlpack(t) for t in obs)))
         episodes, timing = evaluator.run(cases, predict)
-        result = evaluation_result(episodes, strict=True, suite='full', policy='argmax', card_pool='formal',
+        result = evaluation_result(episodes, strict=True, expected_rounds=episode_rounds, suite='full', policy='argmax', card_pool='formal',
             evaluation_role='checkpoint', evaluation_backend='cuda',
             evaluation_heroes=sorted({e['hero'] for e in episodes}),
             evaluation_scoring_protocol=profile['evaluation_scoring_protocol'],
             live_rules_revision=profile['live_rules_effective']['revision'], checkpoint=str(path),
-            checkpoint_sha256=hashlib.sha256(path.read_bytes()).hexdigest(), observation_round_cap=round_cap)
+            checkpoint_sha256=hashlib.sha256(path.read_bytes()).hexdigest(), observation_round_cap=round_cap,
+            evaluation_rounds=episode_rounds, objective_rounds=TRAINING_ROUNDS)
         atomic_json(a.output/(path.stem+'.json'), result)
-        summary[path.stem] = dict(objective=result['statistics']['mean'], final_power=result['rounds']['16']['mean'],
+        summary[path.stem] = dict(objective=result['statistics']['mean'], final_power=final_round_value(result['rounds'])['mean'],
                                   seconds=time.perf_counter()-started, timing=timing, n=len(episodes), checkpoint=str(path),
                                   heroes=result['evaluation_heroes'])
         summary[path.stem]['observation_round_cap'] = round_cap
+        summary[path.stem]['evaluation_rounds'] = episode_rounds
+        summary[path.stem]['objective_rounds'] = TRAINING_ROUNDS
         iterations=getattr(a,'benchmark_iterations',0)
         if iterations:
             device.reset(*(torch.as_tensor(x,device=device.state.device,dtype=dtype)
@@ -208,16 +219,17 @@ def evaluate(a, profile, checkpoints):
             router = SparseRouter(router, config.get('router_chunk', 512))
         router.reset(a.episodes)
         episodes, timing = evaluator.run(cases, router)
-        result = evaluation_result(episodes, strict=True, suite='full', policy='argmax', card_pool='formal',
+        result = evaluation_result(episodes, strict=True, expected_rounds=episode_rounds, suite='full', policy='argmax', card_pool='formal',
             evaluation_role='teacher-mixture', evaluation_backend='cuda',
             evaluation_heroes=sorted({e['hero'] for e in episodes}),
             evaluation_scoring_protocol=profile['evaluation_scoring_protocol'],
-            live_rules_revision=profile['live_rules_effective']['revision'])
+            live_rules_revision=profile['live_rules_effective']['revision'],
+            evaluation_rounds=episode_rounds, objective_rounds=TRAINING_ROUNDS)
         result['teacher_mixture'] = {key: config.get(key) for key in
                                     ('teachers', 'router_scales', 'router_backend', 'router_chunk')}
         atomic_json(a.output/'teacher.json', result)
         summary['teacher'] = dict(objective=result['statistics']['mean'],
-            final_power=result['rounds']['16']['mean'], seconds=time.perf_counter()-started,
+            final_power=final_round_value(result['rounds'])['mean'], seconds=time.perf_counter()-started,
             timing=timing, n=len(episodes), heroes=result['evaluation_heroes'],teacher_mixture=result['teacher_mixture'])
         atomic_json(a.output/'summary.json', summary)
         print_summary('teacher', summary['teacher'])
