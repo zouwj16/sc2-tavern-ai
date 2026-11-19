@@ -12,6 +12,7 @@ never to a run's dashboard curve, so a running job is not affected.
 import argparse
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import sys
@@ -53,6 +54,13 @@ def print_summary(name, result):
     print(json.dumps(dict(name=name, **compact)), flush=True)
 
 
+def cap_observation_round(observation, cap):
+    """Change only the network's current-round feature, encoded as log1p(r)*.2."""
+    features = observation[0].clone()
+    features[:, 0].clamp_(max=math.log1p(cap) * .2)
+    return (features, *observation[1:])
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--root', type=Path, required=True, help='data root holding resource locks and caches')
@@ -68,6 +76,9 @@ def main():
     p.add_argument('--hero', action='append', choices=SUPPORTED_NAMES,
                    help='optional diagnostic subset (repeatable); requires a separate explicit --output')
     p.add_argument('--seed', type=int, default=1)
+    from sc2shop.rounds import TRAINING_ROUNDS
+    p.add_argument('--observation-round-cap', type=int, choices=range(1, TRAINING_ROUNDS + 1),
+                   help='cap only the current-round network input; actual rounds, masks and scoring advance normally')
     p.add_argument('--benchmark-iterations', type=int, default=0,
                    help='optional warmed, synchronized policy-call timing on identical initial observations')
     p.add_argument('--gpu', type=int, help='idle GPU index; default selects one')
@@ -79,6 +90,8 @@ def main():
         p.error('--hero requires an explicit --output for the diagnostic subset')
     if a.teacher_mixture and a.run is None:
         p.error('--teacher-mixture requires --run')
+    if a.teacher_mixture and a.observation_round_cap is not None:
+        p.error('--observation-round-cap requires checkpoint-only evaluation')
     if a.run is None and not a.checkpoint:
         p.error('give --run and/or --checkpoint')
     checkpoints = [Path(c) if a.run is None or Path(c).is_absolute() else a.run/c for c in (a.checkpoint or ['best.pt'])]
@@ -127,7 +140,9 @@ def evaluate(a, profile, checkpoints):
     device = evaluator = descriptors = None
     seeds = np.random.default_rng(a.seed).choice(2**31-1, size=a.episodes, replace=False).tolist()
     cases = [seeds, balanced_heroes(profile, a.episodes), [sum(1 << p for p in default_packs(s)) for s in seeds]]
-    atomic_json(a.output/'cases.json', dict(seed=a.seed, cases=cases, profile=profile))
+    round_cap = getattr(a, 'observation_round_cap', None)
+    atomic_json(a.output/'cases.json', dict(seed=a.seed, cases=cases, profile=profile,
+                                          observation_round_cap=round_cap))
     summary = {}
     for path in checkpoints:
         started = time.perf_counter()
@@ -146,6 +161,8 @@ def evaluate(a, profile, checkpoints):
         learner.restore({'params': ck['jax_learner']['params'] if 'jax_learner' in ck else ck['model']})
 
         def predict(obs):
+            if round_cap is not None:
+                obs = cap_observation_round(obs, round_cap)
             return tuple(torch.utils.dlpack.from_dlpack(x)
                          for x in learner.predict(learner.params, *(jax.dlpack.from_dlpack(t) for t in obs)))
         episodes, timing = evaluator.run(cases, predict)
@@ -153,11 +170,13 @@ def evaluate(a, profile, checkpoints):
             evaluation_role='checkpoint', evaluation_backend='cuda',
             evaluation_heroes=sorted({e['hero'] for e in episodes}),
             evaluation_scoring_protocol=profile['evaluation_scoring_protocol'],
-            live_rules_revision=profile['live_rules_effective']['revision'], checkpoint=str(path))
+            live_rules_revision=profile['live_rules_effective']['revision'], checkpoint=str(path),
+            checkpoint_sha256=hashlib.sha256(path.read_bytes()).hexdigest(), observation_round_cap=round_cap)
         atomic_json(a.output/(path.stem+'.json'), result)
         summary[path.stem] = dict(objective=result['statistics']['mean'], final_power=result['rounds']['16']['mean'],
                                   seconds=time.perf_counter()-started, timing=timing, n=len(episodes), checkpoint=str(path),
                                   heroes=result['evaluation_heroes'])
+        summary[path.stem]['observation_round_cap'] = round_cap
         iterations=getattr(a,'benchmark_iterations',0)
         if iterations:
             device.reset(*(torch.as_tensor(x,device=device.state.device,dtype=dtype)
