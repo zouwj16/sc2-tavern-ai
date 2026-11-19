@@ -102,6 +102,9 @@ class FullEvaluator:
                         if recorder.mode=='boundary':recorder.record_rollout(captured_actions)
                 if done:break
         d.check_vocabulary()
+        actual_rounds=d.state.view(torch.int32)[:,self.inspector.layout['World']['round']//4]
+        if not bool((actual_rounds==self.episode_rounds).all()):
+            raise RuntimeError('Evaluation worlds did not finish at the requested terminal round')
         rows=self.reports.cpu().numpy();finished=time.perf_counter()
         episodes=self.decode(cases,rows,unit_compositions=self.final_unit_compositions())
         return episodes,dict(device=finished-started,reporting=time.perf_counter()-finished,total=time.perf_counter()-started)
