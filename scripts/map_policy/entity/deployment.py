@@ -210,7 +210,7 @@ def refresh(dev,mod,checkpoint,mod_name,budget,report_path,*,hero_evaluations=No
                 source_update=state.get('update'),layout=layout,exact_literals=literals,
                 kernel_plan='attention-hot + span + flat input',kernels=metadata,
                 mod_name=mod_name,compute_budget=budget,live_ai_scaled_pacing=True,difficulty_status_icon=True,
-                hero_preferences=ranking,
+                hero_preferences=ranking,observation_round_cap=15,
                 cleanup=dict(unused_sequential_hero_registry=removed_hero_registry,
                              duplicate_declarations=duplicates,unused_mod_tables=sorted(stale_names)),
                 native_decision_and_scheduler_unchanged=not pacing_changed)

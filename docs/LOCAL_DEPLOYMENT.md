@@ -31,7 +31,7 @@ python scripts/ops.py dashboard tunnel
 
 With `required_specialists: true`, distillation automatically merges the locally
 registered Swann, Evolution Chamber, Mengsk, Tychus, Mothership Core, Reaper,
-Infestor, Kerrigan, Archon and Medic teachers (ten specialists). An
+Infestor, Kerrigan, Archon, Medic, Overlord and Disruptor teachers (twelve specialists). An
 incomplete registry is an error, not a silent four-teacher run. `--base-only`
 explicitly selects the four-teacher experiment. New supplied RL teachers trigger
 the existing full-roster 3/3/3/1 calibration; neither specialist heroes nor their
@@ -60,6 +60,12 @@ maintained `scripts/scenario_curriculum.py` entry; scenario files are never publ
 launch defaults or deployment assets.
 
 ## Training action restrictions
+
+Map exports cap the policy's current-round observation at 15 in the shared entity
+encoder, before token cache lookup. Game rounds, inference version checks and all
+other observation fields retain their actual values. The deployment receipt
+records `observation_round_cap: 15`. Training observations retain their normal
+round encoding.
 
 Oracle's two active skill pages require a choice in simulated policy rollouts
 and evaluation. Both pages hide their cancel action to prevent reopening the

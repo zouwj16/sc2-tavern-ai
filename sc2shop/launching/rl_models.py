@@ -7,7 +7,8 @@ BASE = ('T', 'P', 'Z', 'N')
 SPECIALISTS = {'swann': '斯旺', 'evolution': '进化腔', 'mengsk': '蒙斯克',
                'tychus': '泰凯斯', 'mothership-core': '母舰核心',
                'reaper': '收割者', 'infestor': '感染虫', 'kerrigan': '凯瑞甘',
-               'archon': '执政官', 'medic': '医疗兵'}
+               'archon': '执政官', 'medic': '医疗兵',
+               'overlord': '王虫', 'disruptor': '干扰者'}
 
 
 def parse_models(values):

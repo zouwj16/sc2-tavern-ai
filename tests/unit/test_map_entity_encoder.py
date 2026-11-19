@@ -2,11 +2,13 @@
 from pathlib import Path
 import math
 import re
+import pytest
 from sc2shop.galaxy import Program,VM
 from scripts.map_policy.entity.galaxy import encoder
 
 
-def test_exact_roles_empty_rows_and_zero_kind_menu(tmp_path):
+@pytest.mark.parametrize('round_number', [1,14,15,16,18,100])
+def test_exact_roles_empty_rows_and_zero_kind_menu(tmp_path,round_number):
     template=Path('scripts/map_policy/entity/encoder.galaxy.in').read_text('utf8')
     names=list(dict.fromkeys(re.findall(r'W5\("([^"]+)"\)',template)))
     offsets={name:i*1000000 for i,name in enumerate(names)}
@@ -28,6 +30,9 @@ void N4Linear (int source,int destination,int rows,int inputs,int outputs,int we
                         N4LogInt=math.log1p,N4Tanh=math.tanh,
                         N4Weight=lambda index:access.append(index) or 0.)
     g=vm.globals
+    g['n5_features'][0]=math.log1p(round_number)/5
+    cached_rounds=[]
+    vm.overrides['N5CacheFetch']=lambda original: cached_rounds.append(g['n5_features'][0]) or False
     g['n5_features'][1]=math.log1p(49)/5
     g['n5_features'][339]=math.log1p(19)/5
     g['n5_templates'][0]=17
@@ -37,6 +42,8 @@ void N4Linear (int source,int destination,int rows,int inputs,int outputs,int we
     g['n5_counts'][0][1]=3
     g['n5_mask'][53]=True  # kind 0 and all-zero row remains a legal menu token
     vm.call('N5Encode')
+    assert g['n5_features'][0]==pytest.approx(math.log1p(min(round_number,15))/5)
+    assert cached_rounds[0]==g['n5_features'][0]
     assert not g['n4_failed']
     assert g['n4_count']==4
     assert [g['n5_original'][i] for i in range(4)]==[0,1,15,22]

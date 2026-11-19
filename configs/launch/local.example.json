@@ -20,7 +20,9 @@
       {"name": "infestor", "hero": "感染虫", "checkpoint": ".local/models/specialists/infestor.pt"},
       {"name": "kerrigan", "hero": "凯瑞甘", "checkpoint": ".local/models/specialists/kerrigan.pt"},
       {"name": "archon", "hero": "执政官", "checkpoint": ".local/models/specialists/archon.pt"},
-      {"name": "medic", "hero": "医疗兵", "checkpoint": ".local/models/specialists/medic.pt"}
+      {"name": "medic", "hero": "医疗兵", "checkpoint": ".local/models/specialists/medic.pt"},
+      {"name": "overlord", "hero": "王虫", "checkpoint": ".local/models/specialists/overlord.pt"},
+      {"name": "disruptor", "hero": "干扰者", "checkpoint": ".local/models/specialists/disruptor.pt"}
     ]
   }
 }

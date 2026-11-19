@@ -56,16 +56,21 @@ def test_new_specialists_are_merged_from_registry_and_cli(tmp_path):
     template['teachers'].append(dict(name='archon',hero='执政官',checkpoint=path,sha256=file_hash(path)))
     path=model(tmp_path/'new-kerrigan.pt',52)
     medic=model(tmp_path/'new-medic.pt',54)
+    overlord=model(tmp_path/'new-overlord.pt',55)
+    disruptor=model(tmp_path/'new-disruptor.pt',56)
     request['rl_models']=parse_models([f'{role}={source}' for role,source in request['rl_models'].items()]
-                                      + [f'kerrigan={path}', f'medic={medic}'])
+                                      + [f'kerrigan={path}', f'medic={medic}',
+                                         f'overlord={overlord}', f'disruptor={disruptor}'])
     config=configure(template,runtime,request)
     assert [(t['name'],t['hero']) for t in config['teachers'][4:]]==[
-        ('swann','斯旺'),('infestor','感染虫'),('kerrigan','凯瑞甘'),('archon','执政官'),('medic','医疗兵')]
+        ('swann','斯旺'),('infestor','感染虫'),('kerrigan','凯瑞甘'),('archon','执政官'),('medic','医疗兵'),
+        ('overlord','王虫'),('disruptor','干扰者')]
     origins=gpu.read(runtime/'RL_MODELS.json')['models']
     assert origins['infestor']['update']==51 and origins['kerrigan']['update']==52
     assert origins['infestor']['source_sha256']==file_hash(tmp_path/'defaults/infestor.pt')
     assert origins['archon']['update']==53 and origins['medic']['update']==54
-    assert '5 专项' in config['teacher_display_detail']
+    assert origins['overlord']['update']==55 and origins['disruptor']['update']==56
+    assert '7 专项' in config['teacher_display_detail']
 
 
 def test_supplied_runs_take_best_freeze_weights_and_prepare_sealed_job(tmp_path):
