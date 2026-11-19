@@ -48,6 +48,14 @@ def fixture(root):
     return runtime,template,request
 
 
+def test_one_production_recipe_defines_the_neutral_interval():
+    config=json.loads((ROOT/'configs/training/distill.json').read_text('utf8'))
+    assert {p.name for p in (ROOT/'configs/training').glob('distill*.json')}=={
+        'distill.json','distill_environment.json'}
+    assert config['router_target']==[.925/3]*3+[.075]
+    assert config['neutral_share_range']==[.07,.08]
+
+
 def test_new_specialists_are_merged_from_registry_and_cli(tmp_path):
     runtime,template,request=fixture(tmp_path)
     path=model(tmp_path/'defaults/infestor.pt',51)
@@ -92,7 +100,8 @@ def test_supplied_runs_take_best_freeze_weights_and_prepare_sealed_job(tmp_path)
         assert set(state)=={'model','architecture'} # no PPO worlds or optimizer copies
         assert record['sha256']==file_hash(record['checkpoint'])
     assert not any(k.startswith(('fixed_router','calibrated_router','teacher_baseline','continuation','resume_')) for k in config)
-    assert config['router_scales']==[1.]*4 and config['router_target']==[.3,.3,.3,.1]
+    assert config['router_scales']==[1.]*4 and config['router_target']==before['router_target']
+    assert config['neutral_share_range']==[.07,.08]
     from sc2shop.native.heroes import SUPPORTED_NAMES as NAMES
     assert config['evaluation_episodes']==len(NAMES)*64
     for key in ('batch','rollout','minibatch','learning_passes','replay_capacity','learning_rate_decay','learning_rate_final',

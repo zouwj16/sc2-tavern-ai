@@ -102,7 +102,7 @@ def configure(template, runtime, request):
     config.update(teachers=teachers, student=records['student']['checkpoint'],
                   student_sha256=records['student']['sha256'],
                   width=records['student']['architecture']['width'],
-                  router_scales=[1.]*4, router_target=config.get('router_target',[.3,.3,.3,.1]),
+                  router_scales=[1.]*4, router_target=config['router_target'],
                   evaluation_episodes=len(NAMES)*64,
                   display_detail='自然 FIFO · '+detail,
                   teacher_display_detail='蒸馏老师基线 · '+detail)

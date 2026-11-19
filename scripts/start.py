@@ -22,7 +22,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 FORWARDED = ('root', 'name', 'lane', 'hours', 'gpus', 'cpus', 'storage_root', 'initialization', 'continuation', 'profile',
-             'distill_config', 'wait_seconds', 'max_restarts', 'student')
+             'wait_seconds', 'max_restarts', 'student')
 FLAGS = ('dry_run', 'prepare_only', 'json', 'allow_reserved_gpus', 'base_only', 'balanced_reward')
 
 
@@ -60,7 +60,7 @@ def parser():
             initial.add_argument('--continuation', help='full CUDA PPO checkpoint for a new stage, preserving Adam/RNG/worlds')
             c.add_argument('--profile', help='repository-relative PPO profile')
         else:
-            c.add_argument('--distill-config', default='configs/training/distill.json', help='repository-relative distillation config')
+            c.set_defaults(distill_config='configs/training/distill.json')
             c.add_argument('--rl-models', nargs='+', metavar='ROLE=MODEL',
                            help='one-command merge: T=... P=... Z=... N=...; run names use best.pt; optional swann/evolution/mengsk/tychus/mothership-core/reaper/infestor/kerrigan/archon/medic/overlord/disruptor overrides')
             c.add_argument('--student', help='student run/directory/checkpoint for --rl-models (default: approved pretrained student)')

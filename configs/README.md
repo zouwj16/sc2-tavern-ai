@@ -7,9 +7,8 @@
 | `training/ppo_smoke.json` | 流水线冒烟测试：小批量、频繁存档与评测，不用于正式训练 |
 | `training/ppo_specialist.json` | 单英雄专项 PPO 示例（斯旺）；`hero` 与 `hero_pool` 需一起修改 |
 | `training/student_finetune.json` | 蒸馏后学生 PPO 微调（参考 KL、固定熵、critic 预热） |
-| `training/distill.json` | 四族老师 → 学生的在线蒸馏 |
+| `training/distill.json` | 唯一生产蒸馏配方及四族路由校准；中立目标 7.5%，独立验证须在 7%–8% |
 | `training/distill_environment.json` | 独立评测/蒸馏使用的正式环境协议 |
-| `training/router_calibration.json` | 四族老师路由校准 |
 | `training/live_rules_example.json` | 热规则覆盖示例 |
 | `training/card_bans/` | 禁卡列表 |
 | `deployment/difficulty_settings.json` | 发布地图中 1–4 级难度采样器参数（5 级为 argmax） |

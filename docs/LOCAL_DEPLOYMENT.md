@@ -34,10 +34,16 @@ registered Swann, Evolution Chamber, Mengsk, Tychus, Mothership Core, Reaper,
 Infestor, Kerrigan, Archon, Medic, Overlord and Disruptor teachers (twelve specialists). An
 incomplete registry is an error, not a silent four-teacher run. `--base-only`
 explicitly selects the four-teacher experiment. New supplied RL teachers trigger
-the existing full-roster 3/3/3/1 calibration; neither specialist heroes nor their
-evaluation cases are excluded.
+the full-roster calibration; neither specialist heroes nor their evaluation
+cases are excluded. There is one production recipe, `configs/training/distill.json`,
+used by `scripts/start.py distill` without a recipe selector. The neutral target
+is 7.5%, with an independent confirmation required to fall inside 7%–8%; the
+remaining target share is split equally among T/P/Z. The general race tolerance
+cannot relax the neutral interval. Pinned routers must pass the same check;
+unmeasured fixed scales cannot bypass it. Historical experimental JSON files
+are retained as report evidence, not selectable production recipes.
 
-The standard and 7% neutral recipes use a 4× specialist replay sampling weight
+The recipe uses a 4× specialist replay sampling weight
 and a 0.75 hard-target weight for specialist rows. Other rows use 0.25 for hard
 targets, and the value loss weight is 0.1. The launcher applies specialist
 settings only when the resolved teacher roster includes specialists. These

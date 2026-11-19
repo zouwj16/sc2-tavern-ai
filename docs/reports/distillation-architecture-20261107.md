@@ -117,7 +117,7 @@ FiLM 对残差分支做英雄条件化缩放和平移，新输出初始为零。
 python scripts/start.py distill --name <new-run> --distill-config configs/training/experiments/distill_arch_depth4.json --hours 1 --gpus <idle-gpu>
 ```
 
-此命令用于之后的新实验，会读取当前私有本地注册表。精确复现本研究必须使用留存的 12 个老师、初始学生及冻结路由/环境配置，不能换老师后直接与本表比较。
+上面的命令是历史研究入口记录；2026-11-19 起普通启动只使用统一的 `distill.json`，已移除 `--distill-config` 选择器。历史实验 JSON 仅作为报告证据保留。精确复现本研究必须使用留存的 12 个老师、初始学生及冻结源码、路由和环境配置，不能换老师后直接与本表比较。
 
 | 结构 | 训练种子 | 运行名 | GPU |
 | --- | --- | --- | --- |

@@ -75,12 +75,14 @@ class RequestTest(unittest.TestCase):
     def test_start_parser_has_gpu_commands_only(self):
         import start
         parser = start.parser()
-        for argv in (['train', '--initialization', 'x'], ['distill', '--distill-config', 'c.json'],
+        for argv in (['train', '--initialization', 'x'], ['distill'],
                      ['status', '--launch-id', '0'*32]):
             self.assertEqual(parser.parse_args(argv).kind, argv[0])
         with self.assertRaises(SystemExit): parser.parse_args(['train', '--initialization', 'x', '--task', 't'])
         with self.assertRaises(SystemExit): parser.parse_args(['train'])
         with self.assertRaises(SystemExit): parser.parse_args(['train', '--initialization', 'a', '--continuation', 'b'])
+        self.assertEqual(parser.parse_args(['distill']).distill_config,'configs/training/distill.json')
+        with self.assertRaises(SystemExit): parser.parse_args(['distill','--distill-config','alternate.json'])
 
 
 class CheckpointEvaluationProfileTest(unittest.TestCase):

@@ -168,7 +168,7 @@ Distillation needs about 64 GB of free RAM for its decision history. Set
 `"wait_for_dashboard": true` in the config if you want the job to wait until the
 dashboard shows its baseline before training.
 
-Private deployments can register the ten specialist teachers in the local
+Private deployments can register the twelve specialist teachers in the local
 configuration with `required_specialists: true`; they are then automatically
 included even when only the four new RL teachers are supplied. `--base-only`
 explicitly omits them. An incomplete required registry refuses the launch.
@@ -177,11 +177,13 @@ explicitly omits them. An incomplete required registry refuses the launch.
 
 The router scales each teacher's value estimate so that, over all supported
 heroes, the teachers receive the target shares of games in
-`router_calibration.json` (`router_target`, 30/30/30/10% for T/P/Z/N):
+the single `distill.json` recipe (`router_target`, approximately
+30.83/30.83/30.83/7.5% for T/P/Z/N). Both search and independent confirmation
+must keep neutral inside 7%–8%, regardless of the general race tolerance:
 
 ```bash
 python scripts/evaluate.py calibrate-router --root . \
-    --config configs/training/router_calibration.json --output runs/router-calibration-20261104
+    --output runs/router-calibration
 ```
 
 The scales are written to `router.json` in the output directory; copy them into

@@ -5,6 +5,51 @@ from sc2shop.gpu.router_calibration import target_shares,calibration_heroes,base
 
 
 class RouterCalibrationTest(unittest.TestCase):
+    def test_neutral_interval_cannot_be_relaxed_by_global_tolerance(self):
+        target=[.925/3]*3+[.075]
+        for neutral in (.07,.075,.08):
+            self.assertTrue(acceptable([(1-neutral)/3]*3+[neutral],target,.02,[.07,.08]))
+        for neutral in (.065,.06999,.08001,.085,.0965):
+            self.assertFalse(acceptable([(1-neutral)/3]*3+[neutral],target,.02,[.07,.08]))
+        for bounds in ([.08,.07],[float('nan'),.08],[.07],[-.01,.08]):
+            with self.assertRaises(ValueError):acceptable(target,target,.02,bounds)
+
+    def test_independent_confirmation_must_pass_the_neutral_interval(self):
+        import torch
+        from sc2shop.gpu.router_calibration import calibrate
+        class Reference:
+            models=list(range(4));teachers=[dict(sha256=str(i)) for i in range(4)]
+            specialists={};scales=torch.ones(4)
+            def reset(self,n):self.locked=torch.full((n,),-1)
+        class Evaluation:
+            device=SimpleNamespace(batch=len(calibration_heroes())*200)
+            def __init__(self,patterns):self.patterns=iter(patterns)
+            def run_device(self,cases,router):
+                counts=next(self.patterns)
+                pattern=torch.repeat_interleave(torch.arange(4),torch.tensor(counts))
+                router.locked=pattern.repeat(len(calibration_heroes()))
+                return [dict(objective=1.)]*self.device.batch,dict(total=0.)
+        for invalid in ([63,62,62,13],[61,61,61,17]):
+            good=[62,62,61,15]
+            result=calibrate(Reference(),Evaluation([good,good]),Evaluation([invalid,good]),
+                seed=12,target=[.925/3]*3+[.075],iterations=2,tolerance=.02,
+                confirmation_tolerance=.02,neutral_share_range=[.07,.08])
+            self.assertTrue(result['passed'])
+            self.assertEqual(len(result['history']),2)
+            self.assertEqual(result['confirmation_shares'][3],.075)
+
+    def test_pinned_and_fixed_routers_cannot_bypass_the_neutral_interval(self):
+        import tempfile
+        from sc2shop.gpu.router_calibration import load_calibration
+        from sc2shop.native.heroes import SUPPORTED_NAMES as NAMES
+        teachers=[dict(sha256=str(i)) for i in range(4)];target=[.925/3]*3+[.075]
+        measured=dict(passed=True,hero_pool=list(NAMES),excluded_heroes=[],teacher_sha256=['0','1','2','3'],
+            lock_round=8,target=target,confirmation_shares=[.315,.31,.31,.065],confirmation_tolerance=.02)
+        with self.assertRaises(ValueError):validate_pinned(measured,teachers,target,[.07,.08])
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ValueError,'independent calibration'):
+                load_calibration(dict(fixed_router={'scales':[1.]*4},neutral_share_range=[.07,.08]),tmp)
+
     def test_ratios_accept_ten_percent_without_old_neutral_cap(self):
         np.testing.assert_allclose(target_shares([3,3,3,1]),[.3,.3,.3,.1])
         self.assertTrue(acceptable([.3,.3,.3,.1],[3,3,3,1],.01))

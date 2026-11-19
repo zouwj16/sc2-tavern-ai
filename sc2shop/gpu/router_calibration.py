@@ -34,11 +34,17 @@ def next_scales(scales, measured, target, iteration):
     return result/result[0]
 
 
-def acceptable(shares,target,tolerance):
-    return bool(np.max(np.abs(np.asarray(shares)-target_shares(target)))<=tolerance)
+def acceptable(shares,target,tolerance,neutral_share_range=None):
+    shares=np.asarray(shares,dtype=float)
+    if neutral_share_range is not None:
+        bounds=np.asarray(neutral_share_range,dtype=float)
+        if bounds.shape!=(2,) or not np.isfinite(bounds).all() or not 0<bounds[0]<=bounds[1]<1:
+            raise ValueError('Neutral share range requires positive lower/upper bounds below one')
+        if shares.shape!=(4,) or not bounds[0]<=shares[3]<=bounds[1]:return False
+    return bool(np.max(np.abs(shares-target_shares(target)))<=tolerance)
 
 
-def validate_pinned(measured,teachers,target):
+def validate_pinned(measured,teachers,target,neutral_share_range=None):
     from sc2shop.native.heroes import SUPPORTED_NAMES as NAMES
     if measured.get('hero_pool')!=list(NAMES) or measured.get('excluded_heroes')!=[]:
         raise ValueError('Pinned router must be recalibrated over all supported heroes')
@@ -46,7 +52,7 @@ def validate_pinned(measured,teachers,target):
         raise ValueError('Pinned router belongs to different teachers or teacher order')
     if measured.get('lock_round')!=8 or not np.allclose(target_shares(measured['target']),target_shares(target)):
         raise ValueError('Pinned router target or lock round differs')
-    if not measured.get('passed') or not acceptable(measured['confirmation_shares'],target,measured['confirmation_tolerance']):
+    if not measured.get('passed') or not acceptable(measured['confirmation_shares'],target,measured['confirmation_tolerance'],neutral_share_range):
         raise ValueError('Pinned router did not pass its independent confirmation')
 
 
@@ -57,6 +63,8 @@ def load_calibration(config, folder, checkpoint=None):
     from pathlib import Path
     fixed = config.get('fixed_router')
     if fixed:
+        if config.get('neutral_share_range') is not None:
+            raise ValueError('Fixed router needs independent calibration to verify the neutral share range')
         scales = np.asarray(fixed['scales'], dtype=float)
         if fixed['teacher_sha256'] != [t['sha256'] for t in config['teachers'][:4]]:
             raise ValueError('Fixed router belongs to different base teachers')
@@ -75,18 +83,19 @@ def load_calibration(config, folder, checkpoint=None):
     if config.get('calibrated_router') and hashlib.sha256(payload).hexdigest()!=config['calibrated_router_sha256']:
         raise ValueError('Pinned router measurement changed')
     measured = json.loads(payload)
-    validate_pinned(measured, config['teachers'], config['router_target'])
+    validate_pinned(measured, config['teachers'], config['router_target'],config.get('neutral_share_range'))
     if checkpoint is not None and not np.array_equal(measured['scales'], checkpoint['router_scales'].cpu().tolist()):
         raise ValueError('Saved calibration scales differ from the continuation checkpoint')
     return measured
 
 
-def calibrate(reference,evaluator,confirmation,*,seed,target,iterations=48,tolerance=.015,confirmation_tolerance=.02,record=None):
+def calibrate(reference,evaluator,confirmation,*,seed,target,iterations=48,tolerance=.015,confirmation_tolerance=.02,neutral_share_range=None,record=None):
     import torch
     from sc2shop.native.heroes import SUPPORTED_NAMES as NAMES
     from sc2shop.native.rules import default_packs
     target=target_shares(target);router=base_router(reference);heroes=calibration_heroes();history=[]
     if not 0<tolerance<1 or not 0<confirmation_tolerance<1:raise ValueError('Invalid calibration tolerance')
+    if not acceptable(target,target,1.,neutral_share_range):raise ValueError('Router target lies outside the neutral share range')
     def cases(device,offset):
         if device.batch%len(heroes):raise ValueError('Calibration requires equal cases per supported hero')
         seeds=np.arange(device.batch,dtype=np.int64)+offset
@@ -107,20 +116,20 @@ def calibrate(reference,evaluator,confirmation,*,seed,target,iterations=48,toler
         row=dict(iteration=iteration,shares=shares.tolist(),scales=router.scales.cpu().tolist(),**details)
         history.append(row)
         if record:record(dict(phase='search',target=target.tolist(),history=history))
-        if acceptable(shares,target,tolerance):
+        if acceptable(shares,target,tolerance,neutral_share_range):
             # Disjoint starts; never reuse confirmation worlds as search cases.
             checked,confirmation_result=measure(confirmation,seed+10000000+iteration*100000)
             confirmation_result.update(shares=checked.tolist())
             row['confirmation']=confirmation_result
             if record:record(dict(phase='confirmation',target=target.tolist(),history=history))
-            if acceptable(checked,target,confirmation_tolerance):
+            if acceptable(checked,target,confirmation_tolerance,neutral_share_range):
                 confirmed=True;break
         if iteration+1<iterations:
             updated=next_scales(router.scales.cpu().numpy(),shares,target,iteration)
             router.scales.copy_(torch.as_tensor(updated,device=router.scales.device,dtype=router.scales.dtype))
     result=dict(passed=confirmed,target=target.tolist(),scales=router.scales.cpu().tolist(),lock_round=8,
         hero_pool=list(NAMES),excluded_heroes=[],teacher_sha256=[t['sha256'] for t in reference.teachers[:4]],
-        calibration_tolerance=tolerance,confirmation_tolerance=confirmation_tolerance,
+        calibration_tolerance=tolerance,confirmation_tolerance=confirmation_tolerance,neutral_share_range=neutral_share_range,
         confirmation_shares=confirmation_result['shares'] if confirmation_result else None,
         confirmation_games=confirmation.device.batch if confirmation_result else 0,
         confirmation=confirmation_result,history=history,student_updates=0)

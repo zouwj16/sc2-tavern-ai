@@ -148,7 +148,8 @@ def run(runtime, config):
             print(json.dumps(dict(phase=report['phase'],history=report.get('history',[])[-1:])),flush=True)
         measured=calibrate(router,FullEvaluator(calibration,build,profile),FullEvaluator(confirmation,build,profile),
             seed=config['seed']+100000,target=config['router_target'],iterations=config.get('calibration_iterations',48),
-            tolerance=config.get('calibration_tolerance',.015),confirmation_tolerance=config.get('confirmation_tolerance',.02),record=record_calibration)
+            tolerance=config.get('calibration_tolerance',.015),confirmation_tolerance=config.get('confirmation_tolerance',.02),
+            neutral_share_range=config.get('neutral_share_range'),record=record_calibration)
         atomic_json(folder/'router.json',measured)
         del calibration,confirmation
     router.reset(env.batch)

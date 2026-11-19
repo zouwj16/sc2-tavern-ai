@@ -47,7 +47,7 @@ zero row for Zagara and leaves every other tensor unchanged.
    applies them. The checkpoint metadata records 3.4–4.1 billion environment
    steps per teacher.
 2. A router was calibrated over the teachers' value estimates
-   (`configs/training/router_calibration.json`), and the student was distilled
+   (the historical `router_calibration.json`, now consolidated into `distill.json`), and the student was distilled
    online from the routed teachers inside the GPU environment
    (`configs/training/distill.json`).
 3. The released student is a checkpoint of that distillation run, chosen over

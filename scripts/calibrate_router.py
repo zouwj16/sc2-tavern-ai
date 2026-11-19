@@ -15,7 +15,7 @@ sys.path.insert(0,str(ROOT))
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--root',type=Path,required=True)
-    p.add_argument('--config',type=Path,required=True)
+    p.set_defaults(config=Path('configs/training/distill.json'))
     p.add_argument('--output',type=Path,required=True)
     p.add_argument('--gpu',type=int)
     p.add_argument('--detach',action='store_true',help='start an independent calibration process and return its PID')
@@ -83,7 +83,8 @@ def main():
                 router=Router(env,teachers,config.get('router_scales',[1.,1.,1.,1.]))
                 result=calibrate(router,FullEvaluator(env,temp,profile),FullEvaluator(confirmation,temp,profile),
                     seed=config['seed'],target=config['router_target'],iterations=config.get('calibration_iterations',48),
-                    tolerance=config.get('calibration_tolerance',.015),confirmation_tolerance=config.get('confirmation_tolerance',.02),record=record)
+                    tolerance=config.get('calibration_tolerance',.015),confirmation_tolerance=config.get('confirmation_tolerance',.02),
+                    neutral_share_range=config.get('neutral_share_range'),record=record)
                 result.update(teachers=teachers,scoring_revision=profile['live_rules_effective']['revision'])
                 atomic_json(a.output/'router.json',result)
                 print(json.dumps(dict(passed=True,scales=result['scales'],shares=result['confirmation_shares'])),flush=True)

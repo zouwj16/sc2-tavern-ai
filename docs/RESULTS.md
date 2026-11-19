@@ -75,8 +75,11 @@ argmax evaluation above, up to the different seed.
 
 ```bash
 python scripts/evaluate.py calibrate-router --root . \
-    --config configs/training/router_calibration.json --output runs/router-calibration
+    --output runs/router-calibration
 ```
+
+The following table records the historical 10% neutral calibration. The command
+now uses the single current distillation recipe (7.5% target, 7%–8% confirmation).
 
 | Teacher | T | P | Z | N |
 | --- | --- | --- | --- | --- |
