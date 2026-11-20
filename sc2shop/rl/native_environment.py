@@ -229,7 +229,7 @@ class NativeTrainingEnv(NativeEconomy):
         result["shield_melee"] = dict(shield=".5*V*log1p(extra/H)", ground_only=.3,
             ground_only_excluded_units=sorted(GROUND_ONLY_EXEMPT),
             ground_discount_additional_units=sorted(GROUND_DISCOUNT_ADDITIONAL),
-            ground_only_scope='ground weapons without air weapons plus the listed low anti-air units; other Liberator forms, all Viking forms, Queen and Infestor excluded',
+            ground_only_scope='ground weapons without air weapons plus the listed low anti-air units; all Liberator forms, all Viking forms, Queen and Infestor excluded',
             gravity_relief=1., gravity_full_support_fraction=.3, gravity_ordinary_buff=.05, reflect_gravity_full_relief=True, composition="race-neutral-base")
         if self.freeze_end_turn:
             result['freeze_end_turn'] = 'explicit-end-only-v1'

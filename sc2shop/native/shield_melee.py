@@ -17,7 +17,7 @@ GROUND_ONLY_EXEMPT = frozenset((
     'MengskVikingFighter', 'MengskVikingAssault',
 ))
 GROUND_DISCOUNT_ADDITIONAL = frozenset((
-    'Liberator', 'LiberatorAG', 'Battlecruiser', 'Battlecruiser2',
+    'Battlecruiser', 'Battlecruiser2',
 ))
 
 

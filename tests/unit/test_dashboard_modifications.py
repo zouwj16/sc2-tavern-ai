@@ -59,6 +59,13 @@ class ModificationsTest(unittest.TestCase):
         self.assertNotIn('melee',str(rows))
         self.assertNotIn('ground_only',str(rows))
 
+    def test_liberator_exemption_is_shown_without_rewriting_historical_runs(self):
+        shield=dict(shield='log',ground_only=.3,
+                    ground_discount_additional_units=['Battlecruiser','Battlecruiser2'])
+        row=next(row for row in describe({},dict(shield_melee=shield)) if row['id']=='ground_only')
+        self.assertIn('普通战列巡航舰计入',row['detail'])
+        self.assertIn('解放者不计入',row['detail'])
+
     def test_removed_tavern_reward_has_no_replacement_row(self):
         protocol=dict(battery_power_bonus=.25,early_tavern_bonuses=[.25,.25,.25])
         before=describe({},protocol)

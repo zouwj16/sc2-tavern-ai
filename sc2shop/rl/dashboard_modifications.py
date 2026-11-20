@@ -122,6 +122,8 @@ def describe(config, protocol, live=None):
             if shield.get('ground_discount_additional_units'):
                 label = '受对地折扣单位'
                 scope = '普通解放者两种形态及普通战列巡航舰计入，重力支援仍按对空资格计算。'
+                if not {'Liberator','LiberatorAG'} & set(shield['ground_discount_additional_units']):
+                    scope = '普通战列巡航舰计入，解放者不计入。重力支援仍按对空资格计算。'
             else:
                 scope = '可对空单位和解放者不计入。'
             if excluded:

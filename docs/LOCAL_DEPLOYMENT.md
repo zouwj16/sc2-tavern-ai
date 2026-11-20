@@ -67,6 +67,11 @@ launch defaults or deployment assets.
 
 ## Training action restrictions
 
+Ground-discount scoring excludes all Liberator forms. Ordinary Battlecruiser
+unit IDs `Battlecruiser` and `Battlecruiser2` remain included. Gravity support
+eligibility still follows each unit's actual anti-air flag. CPU scoring and CUDA
+score tables share the same classification; new run protocols record the list.
+
 Map exports cap the policy's current-round observation at 15 in the shared entity
 encoder, before token cache lookup. Game rounds, inference version checks and all
 other observation fields retain their actual values. The deployment receipt

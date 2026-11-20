@@ -41,10 +41,10 @@ class TablesTest(unittest.TestCase):
     def test_ground_discount_and_gravity_support_are_independent(self):
         from sc2shop.gpu.score_tables import compile_score_tables
         scores = compile_score_tables(self.rules, self.tables.units)['score_units']
-        for kind, anti_air in (('Liberator', True), ('LiberatorAG', False),
-                               ('Battlecruiser', True), ('Battlecruiser2', True)):
+        for kind, discounted, anti_air in (('Liberator', False, True), ('LiberatorAG', False, False),
+                               ('Battlecruiser', True, True), ('Battlecruiser2', True, True)):
             self.assertEqual(tuple(scores[self.tables.units[kind], 4:6]),
-                             (1, int(anti_air)), kind)
+                             (int(discounted), int(anti_air)), kind)
 
     def test_device_literal_fields_have_offsets(self):
         # Catch a misspelled compile-time key here, not with device-side guards.
