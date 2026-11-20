@@ -224,7 +224,8 @@ class NativeTrainingEnv(NativeEconomy):
             pairing='consume potential/sunshine pairs before independent recovery; Tank has no potential drain',
             weighting='unit reward value, including dynamic Kerrigan value; never total card health',
             concentration='paired layers remain effective; independent zero-benefit layers excluded')
-        result['unit_reward_values'] = {'Queen':100,'Infestor':1000,'Viper':1000}
+        result['unit_reward_values'] = {kind:self.rules.reward_unit_values[kind] for kind in (
+            'Queen','Infestor','Viper','DuskWing','Battlecruiser','Battlecruiser2')}
         from ..native.shield_melee import GROUND_DISCOUNT_ADDITIONAL, GROUND_ONLY_EXEMPT
         result["shield_melee"] = dict(shield=".5*V*log1p(extra/H)", ground_only=.3,
             ground_only_excluded_units=sorted(GROUND_ONLY_EXEMPT),

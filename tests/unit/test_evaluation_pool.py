@@ -42,3 +42,12 @@ def test_formal_pool_actual_environment_and_training_are_independent():
     assert config==before
     assert formal_pool(evaluated)==evaluated
 
+
+def test_unit_value_defaults_and_formal_evaluation_keep_the_same_values():
+    rules=load_rules();profile=formal_pool(training_config())
+    for kind,value in dict(DuskWing=500,Battlecruiser=600,Battlecruiser2=600).items():
+        assert rules.reward_unit_values[kind]==value
+        assert profile['live_rules_effective']['reward_values'][kind]==value
+    assert rules.unit_value('DuskWing')==350
+    assert rules.unit_value('Battlecruiser')==rules.unit_value('Battlecruiser2')==700
+

@@ -247,8 +247,8 @@
       },
       "unit_values": {
         "HybridGeneral": 2000,
-        "Battlecruiser": 500,
-        "Battlecruiser2": 500,
+        "Battlecruiser": 600,
+        "Battlecruiser2": 600,
         "InfestedTerranCampaignElite": 250
       },
       "card_pool_copies": {}

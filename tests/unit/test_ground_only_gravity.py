@@ -193,4 +193,5 @@ def test_support_units_are_not_penalized_and_have_requested_reward_values():
     assert env.rules.unit_value('Infestor')==250
     assert env.rules.unit_value('Viper')==400
     assert env.rules.unit_value('Queen')==175 and env.rules.reward_unit_values['Queen']==100
-    assert env.protocol['unit_reward_values']==dict(Queen=100,Infestor=1000,Viper=1000)
+    assert env.protocol['unit_reward_values']==dict(Queen=100,Infestor=1000,Viper=1000,
+                                                  DuskWing=500,Battlecruiser=600,Battlecruiser2=600)

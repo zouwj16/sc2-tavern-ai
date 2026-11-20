@@ -72,6 +72,10 @@ unit IDs `Battlecruiser` and `Battlecruiser2` remain included. Gravity support
 eligibility still follows each unit's actual anti-air flag. CPU scoring and CUDA
 score tables share the same classification; new run protocols record the list.
 
+The current reward defaults value `DuskWing` at 500 and ordinary `Battlecruiser`
+and `Battlecruiser2` at 600 each. Permanent evaluation scoring uses those same
+values. These changes leave resource prices and observation economy values intact.
+
 Map exports cap the policy's current-round observation at 15 in the shared entity
 encoder, before token cache lookup. Game rounds, inference version checks and all
 other observation fields retain their actual values. The deployment receipt

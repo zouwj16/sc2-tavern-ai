@@ -1,8 +1,8 @@
 """Permanent public evaluation balance, independent of training interventions."""
 from copy import deepcopy
 
-PROTOCOL = 'public-battlecruiser500-hyperion1-20261102-v1'
-UNIT_VALUES = {'HybridGeneral': 2000, 'Battlecruiser': 500, 'Battlecruiser2': 500}
+PROTOCOL = 'public-battlecruiser600-duskwing500-hyperion1-20261120-v1'
+UNIT_VALUES = {'HybridGeneral': 2000, 'Battlecruiser': 600, 'Battlecruiser2': 600, 'DuskWing': 500}
 PARAMETERS = {'kerrigan_queen_bonus': 15000,
               'hyperion_full_count': 1,
               'crowd_enabled_HunterKiller': 0, 'crowd_enabled_Ravager2': 0,

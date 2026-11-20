@@ -17,7 +17,7 @@ class VikingPowerTests(unittest.TestCase):
                                   'Goliath', 'Goliath2', 'WarPig', 'MengskMarauder', 'TaurenSpaceMarine', 'RaynorCommando',
                                   'TempestPurifier','VoidRayShakuras','Archon3',
                                   'LurkerMP','LurkerMPBurrowed','Lurker','LurkerBurrowed','Viper','Infestor',
-                                  'Liberator','LiberatorAG','DuskWing',
+                                  'Liberator','LiberatorAG','DuskWing','Battlecruiser','Battlecruiser2',
                                   'Spectre','Queen','MutaliskViper'})
         for name in ('VikingFighter', 'VikingAssault'):
             self.assertEqual(rules.reward_unit_values[name], 125)
@@ -36,7 +36,8 @@ class VikingPowerTests(unittest.TestCase):
                 ('VoidRayShakuras',550,600),('Archon3',650,700),('StalkerPurifier',250,250),
                 ('LurkerMP',300,500),('LurkerMPBurrowed',300,500),
                 ('Lurker',300,500),('LurkerBurrowed',300,500),('Viper',400,1000),('Infestor',250,1000),('Queen',175,100),
-                ('Liberator',275,400),('LiberatorAG',275,400),('DuskWing',350,450),
+                ('Liberator',275,400),('LiberatorAG',275,400),('DuskWing',350,500),
+                ('Battlecruiser',700,600),('Battlecruiser2',700,600),
                 ('DarkTemplar',250,250),('DarkTemplarShakuras',250,250),('DarkTemplarAiur',375,375),
                 ('Spectre',275,500),
                 ('OpsLiberator',750,750),('OpsLiberatorAG',750,750)]:

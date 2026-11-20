@@ -67,7 +67,7 @@ class Rules:
         """Defaults for effective reward tables, never a live scoring fallback."""
         values = dict(self.economic_unit_values)
         # Reward balancing is separate from resource values and observations.
-        values.update(Battlecruiser=500, Battlecruiser2=500,
+        values.update(Battlecruiser=600, Battlecruiser2=600,
                       InfestedTerranCampaignElite=250,
                       VikingFighter=150, VikingAssault=150,
                       SiegeTank=375, SiegeTankSieged=375,
@@ -76,7 +76,7 @@ class Rules:
                       Spectre=500, MutaliskViper=350, HotSNoxious=800, HotSNoxious2=800,
                       TempestPurifier=900, VoidRayShakuras=600, Archon3=700,
                       LurkerMP=500, LurkerMPBurrowed=500, Lurker=500, LurkerBurrowed=500, Viper=1000, Infestor=1000, Queen=100,
-                      Liberator=400, LiberatorAG=400, DuskWing=450)
+                      Liberator=400, LiberatorAG=400, DuskWing=500)
         return MappingProxyType(values)
 
     def unit_value(self, name):
