@@ -56,3 +56,17 @@ def test_production_channel_keeps_its_existing_identity(tmp_path):
     result=name_pair(map_dev,mod_dev,mod_filename('1.1'))
     assert result['battlenet_dependency_id']==188608
     assert b'bnet:SC2NN-V1.1/0.0/188608,file:Mods\\SC2NN-V1.1.SC2Mod' in (map_dev/'DocumentHeader').read_bytes()
+
+
+def test_new_production_publication_keeps_the_name_and_detaches_old_dependency(tmp_path):
+    map_dev, mod_dev, other = pair(tmp_path)
+    filename = mod_filename('3.0')
+    result = name_pair(map_dev, mod_dev, filename, new_publication=True)
+    assert filename == 'SC2NN-V3.0.SC2Mod'
+    assert result['battlenet_dependency_id'] is None
+    assert result['needs_battlenet_binding']
+    for name in ('DocumentInfo', 'DocumentHeader'):
+        raw = (map_dev / name).read_bytes()
+        assert b'bnet:SC2NN' not in raw
+        assert b'file:Mods\\SC2NN-V3.0.SC2Mod' in raw
+        assert other.encode() in raw

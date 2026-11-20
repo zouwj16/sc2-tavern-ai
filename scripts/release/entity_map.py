@@ -27,8 +27,11 @@ def main():
     p.add_argument('--name',required=True,help='Map filename, e.g. 星际酒馆v1.3.5.16+AI+8.SC2Map')
     p.add_argument('--mod-version',required=True,help='Public Mod version, e.g. 1.0 or 1.2; use a new version when Mod contents change')
     p.add_argument('--mod-channel',choices=('production','test'),default='production',help='Test uses an independent name and never binds production Mod 188608')
-    p.add_argument('--mod-bnet-id',type=int,help='Published dependency ID; new test Mods default to a local file dependency until first publication')
+    publication=p.add_mutually_exclusive_group()
+    publication.add_argument('--mod-bnet-id',type=int,help='Published dependency ID; new test Mods default to a local file dependency until first publication')
+    publication.add_argument('--new-mod-publication',action='store_true',help='Use only the local Mod dependency until this Mod is first published')
     p.add_argument('--hero-evaluations',type=Path,help='Frozen complete development evaluations ending at this checkpoint, for current hero preferences')
+    p.add_argument('--symbols',type=Path,help='Map symbol index from the private map development workspace')
     p.add_argument('--difficulty-settings',type=Path,help='Calibrated five-field sampler JSON; patches existing GUI defaults and matching Galaxy globals')
     p.add_argument('--budget',type=int,default=400000)
     p.add_argument('--game',type=Path,help='SC2 installation; when supplied, also run an isolated engine boot check')
@@ -40,6 +43,7 @@ def main():
     for f in (a.source_map,a.source_mod,a.checkpoint):
         if not f.is_file():p.error('Expected a file: '+str(f))
     if a.hero_evaluations is not None and not a.hero_evaluations.is_file():p.error('Expected hero evaluations file')
+    if a.symbols is not None and not a.symbols.is_file():p.error('Expected a map symbol index file')
     if a.difficulty_settings is not None and not a.difficulty_settings.is_file():p.error('Expected difficulty settings file')
     if a.budget<16384:p.error('Budget must fit a worker leaf job')
     try:mod_name=mod_filename(a.mod_version,a.mod_channel)
@@ -53,8 +57,10 @@ def main():
     tool('mpq-extract.js',a.source_map.resolve(),dev)
     tool('mpq-extract.js',a.source_mod.resolve(),mod)
     before=inventory(dev)
-    report=refresh(dev,mod,a.checkpoint.resolve(),mod_name,a.budget,out/'export.json',hero_evaluations=a.hero_evaluations)
-    report.update(name_pair(dev,mod,mod_name,dependency_id=a.mod_bnet_id),mod_version=a.mod_version)
+    report=refresh(dev,mod,a.checkpoint.resolve(),mod_name,a.budget,out/'export.json',
+                   hero_evaluations=a.hero_evaluations,symbols_path=a.symbols)
+    report.update(name_pair(dev,mod,mod_name,dependency_id=a.mod_bnet_id,
+                            new_publication=a.new_mod_publication),mod_version=a.mod_version)
     if a.difficulty_settings is not None:
         from scripts.map_policy.entity.difficulty_settings import install
         report['difficulty_settings']=install(dev,json.loads(a.difficulty_settings.read_text('utf8')),out/'difficulty-settings.patch')

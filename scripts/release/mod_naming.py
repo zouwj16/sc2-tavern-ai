@@ -43,12 +43,14 @@ def display_header(raw, title):
     return bytes(result)
 
 
-def name_pair(map_dev, mod_dev, filename, *, dependency_id=None):
+def name_pair(map_dev, mod_dev, filename, *, dependency_id=None, new_publication=False):
     """Set the Mod display title and both native map dependency copies."""
     if not re.fullmatch(r'SC2NN-(?:Test63-)?V(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.SC2Mod', filename):
         raise ValueError('Expected a short versioned Mod filename')
     testing=filename.startswith('SC2NN-Test63-')
-    if dependency_id is None and not testing:dependency_id=188608
+    if new_publication and dependency_id is not None:
+        raise ValueError('A new Mod publication cannot bind an existing Battle.net dependency')
+    if dependency_id is None and not testing and not new_publication:dependency_id=188608
     if dependency_id is not None and (type(dependency_id) is not int or dependency_id<=0):
         raise ValueError('Battle.net dependency ID must be a positive integer')
     if testing and dependency_id==188608:

@@ -32,8 +32,12 @@ def resize_weight_bounds(source,old_count,new_count):
     return source
 
 
-def refresh(dev,mod,checkpoint,mod_name,budget,report_path,*,hero_evaluations=None):
+def refresh(dev,mod,checkpoint,mod_name,budget,report_path,*,hero_evaluations=None,symbols_path=None):
+    import json
     import torch
+    if symbols_path is None:
+        symbols_path=Path(__file__).resolve().parents[3]/'sc2shop/rules/analysis/symbols.json'
+    symbols=json.loads(Path(symbols_path).read_text('utf-8-sig'))
     torch.set_num_threads(2)
     state=torch.load(checkpoint,map_location='cpu',weights_only=False)
     values,layout=export(state);values=values.tolist()
@@ -48,14 +52,12 @@ def refresh(dev,mod,checkpoint,mod_name,budget,report_path,*,hero_evaluations=No
         source='void N5EncodePendingRewards ();\n'+source
     hero_tables=None
     if layout['contract'].get('hero_memories'):
-        import json
         import numpy as np
         from sc2shop.gpu.tables import compile_tables
         from sc2shop.gpu.runtime import unit_descriptors
         from .heroes63 import install
         from .descriptors import encode as descriptor_tables
         from .economy import encode as economic_tables
-        symbols=json.loads((Path(__file__).resolve().parents[3]/'sc2shop/rules/analysis/symbols.json').read_text('utf8'))
         labels=dict(line.split('=',1) for line in (dev/'zhCN.SC2Data/LocalizedData/GameStrings.txt').read_text('utf-8-sig').splitlines() if '=' in line)
         tables=compile_tables()
         if state['architecture']['count_unit_ids']!=tables.arrays['policy_unit_ids'].tolist():
@@ -84,6 +86,8 @@ def refresh(dev,mod,checkpoint,mod_name,budget,report_path,*,hero_evaluations=No
             body=function_body(template,name)[2]
             if re.search(r'^(?:void|bool|int|fixed|string) '+name+r' \([^\n]*\) \{',source,re.M):source=replace(source,name,body)
             else:source+='\n'+body+'\n'
+    source=substitute(r'n5_features\[0\]=N5NormalizeInt\((?:round|MinI\(round,15\))\);',
+                      'n5_features[0]=N5NormalizeInt(MinI(round,15));',source)
     normalization=Path(__file__).with_name('residual_norm.galaxy.in').read_text('utf8')
     helper=function_body(normalization,'N5NormRaw')[2]
     if re.search(r'^int N5NormRaw \(',source,re.M):
@@ -174,10 +178,8 @@ def refresh(dev,mod,checkpoint,mod_name,budget,report_path,*,hero_evaluations=No
     ranking=None
     removed_hero_registry=False
     if hero_evaluations is not None:
-        import json
         from .lobby import evaluated_ranking,apply_preferences
         from .native_hero import identities
-        symbols=json.loads((Path(__file__).resolve().parents[3]/'sc2shop/rules/analysis/symbols.json').read_text('utf8'))
         map_source=(dev/'MapScript.galaxy').read_text('utf-8-sig')
         labels=dict(line.split('=',1) for line in (dev/'zhCN.SC2Data/LocalizedData/GameStrings.txt').read_text('utf-8-sig').splitlines() if '=' in line)
         ranking=evaluated_ranking(json.loads(Path(hero_evaluations).read_text('utf-8-sig')),state['update'])
@@ -195,8 +197,6 @@ def refresh(dev,mod,checkpoint,mod_name,budget,report_path,*,hero_evaluations=No
     source=re.sub(r'^(?:void|bool|int|fixed|string) \w+ \([^\n{}]*\);\n',declaration,source,flags=re.M)
     changes={'SC2NN/V4.galaxy':source,'SC2NN/AIConfig.galaxy':config}
     from ..v4.difficulty_badge import install as install_difficulty_badge
-    import json
-    symbols=json.loads((Path(__file__).resolve().parents[3]/'sc2shop/rules/analysis/symbols.json').read_text('utf8'))
     presentation=(dev/'SC2NN/Difficulty.galaxy').read_text('utf8')
     changes['SC2NN/Difficulty.galaxy']=install_difficulty_badge(presentation,symbols,(dev/'MapScript.galaxy').read_text('utf-8-sig'))
     pattern=rb'((?:bnet:SC2NN[^<\x00]*?,)?file:Mods[\\/])SC2NN[^<\x00]*?\.SC2Mod'
