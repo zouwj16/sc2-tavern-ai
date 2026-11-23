@@ -1,7 +1,7 @@
 #pragma once
 #include "economy.cuh"
 namespace tavern {
-struct ScoreScene {float ground_coefficient,crowd[23],coverage,battlefield,hyperion;int golden,reactors,tech,projection_source,queen_slot,queen_count;};
+struct ScoreScene {float ground_coefficient,crowd[23],coverage,battlefield,hyperion;int golden,reactors,tech,dual_addons,projection_source,queen_slot,queen_count;};
 // Repeated adjacent IDs contribute linearly within a card. Consume the run
 // once, preserving the environment's unit order and all distinct unit types.
 __device__ int score_unit_run(const uint16_t* units,int n,int& cursor){int start=cursor;while(++cursor<n&&units[cursor]==units[start]){}return cursor-start;}
@@ -73,7 +73,9 @@ __device__ float card_score(const Engine& e,const ScoreScene& scene,const Card& 
  float scale=has_kerrigan?1.f:raw?1+sac/raw:1.f;if(!has_kerrigan){base=raw?base*scale:base+sac;nonbio=raw?nonbio*scale:nonbio;}
  float sun=sun_total?sun_weight/sun_total:0;int paired=tank?0:min(active[27],active[28]),independent=active[28]-paired;
  float sunshine=.25f*paired+independent*sun,proj=projection(c,scene),gold=.1f*(1+scene.golden)*active[6];
- bool reactor=unit_count(c,U_Reactor),tech=unit_count(c,U_TechLab)||unit_count(c,U_TechReactor);int addon_stacks=score_active(t,14)?min(2,(reactor?scene.reactors:0)+(tech?scene.tech:0)):0;
+ unsigned kinds=addon_kinds(c);bool reactor=kinds&1,tech=kinds&2;
+ int matches=(reactor?scene.reactors:0)+(tech?scene.tech:0)-(kinds==3?scene.dual_addons:0);
+ int addon_stacks=score_active(t,14)?min(2,matches):0;
  float addon=.075f*addon_stacks;
  if(addon_stacks&&t.compiled_buffs[edition*41+14]){float weighted=0;for(int i=0;i<n;){int u=units[i],repeat=score_unit_run(units,n,i);float v=repeat*reward_value(t,scene,u);if(kerrigan_unit(u))v=health_power(t,scene,slot,u,t.unit_values[u*4+2]+hp,v);weighted+=v*coefficient(e,c,counts,race,14,u);}addon=base_no_sac?addon_stacks*weighted/base_no_sac:0;}
  float ordinary=0,triple=0,selected=0,legacy_ordinary=0;
@@ -151,7 +153,9 @@ __device__ float Engine::score(float* parts)const{
  ScoreScene scene{};scene.ground_coefficient=scene.hyperion=1;for(float& v:scene.crowd)v=1;
  float total=0,ground=0,support=0;bool reflected=false,raynor=false,leviathan=false,arbiter=false;int zeratul=0,hyperions=0;
  for(int s=1;s<=8;s++)if(army.present(s)){const auto& c=army.card(s);bool gravity=has_upgrade(c,34);reflected|=gravity&&has_upgrade(c,4);scene.golden+=live(c)&&golden(c);
-  if(has_upgrade(c,14)){scene.reactors+=bool(unit_count(c,U_Reactor));scene.tech+=bool(unit_count(c,U_TechLab)||unit_count(c,U_TechReactor));}
+  if(has_upgrade(c,14)){
+   unsigned kinds=addon_kinds(c);scene.reactors+=bool(kinds&1);scene.tech+=bool(kinds&2);scene.dual_addons+=kinds==3;
+  }
   const uint16_t* units=army.units(s);int n=army.count(s);
   for(int i=0;i<n;){int u=units[i],repeat=score_unit_run(units,n,i);hyperions+=repeat*(u==U_SJHyperion);zeratul+=repeat*(u==U_ZeratulVoidAiur01);raynor|=u==U_Raynor01;leviathan|=u==U_HotSLeviathan;arbiter|=u==U_ArbiterMP;
    if(s==8)continue;

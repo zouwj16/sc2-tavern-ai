@@ -6,20 +6,18 @@ original arithmetic order are retained; counts do not replace weighted sums.
 from contextlib import contextmanager
 from functools import cached_property
 from .combat_units import combat_cards
+from .production import REACTOR_ADDONS, TECH_LAB_ADDONS
 
 
-# 挂件连携 (upgrade definition 14): matching Reactor or TechLab/TechReactor
-# cards grant 15% attack speed per upgrade card, capped at two stacks.
+# 挂件连携 (upgrade 14): each matching upgrade card contributes one stack.
 ADDON_SYNERGY_UPGRADE = 14
 ADDON_SYNERGY_COEFFICIENT = .075
 ADDON_SYNERGY_MAX_STACKS = 2
-ADDON_REACTOR_UNITS = frozenset(('Reactor',))
-ADDON_TECH_UNITS = frozenset(('TechLab', 'TechReactor'))
 
 
 def _addon_kinds(card):
     kinds = {unit.type for unit in card.units}
-    return (bool(kinds & ADDON_REACTOR_UNITS), bool(kinds & ADDON_TECH_UNITS))
+    return (bool(kinds & REACTOR_ADDONS), bool(kinds & TECH_LAB_ADDONS))
 
 
 class CardStats:
@@ -94,8 +92,8 @@ class CardStats:
         if not counts[0] and not counts[1]:
             return 0.
         reactor, tech = self.addon_kinds
-        stacks = min(ADDON_SYNERGY_MAX_STACKS,
-                     (counts[0] if reactor else 0) + (counts[1] if tech else 0))
+        matching = (counts[0] if reactor else 0) + (counts[1] if tech else 0)
+        stacks = min(ADDON_SYNERGY_MAX_STACKS, matching - (counts[2] if reactor and tech else 0))
         if stacks and '14' in self.buff_coefficients:
             default, units = self.buff_coefficients['14']
             if not units:
@@ -212,13 +210,14 @@ class ScoreContext:
 
     @cached_property
     def addon_counts(self):
-        counts = [0, 0]
+        counts = [0, 0, 0]
         for card in self.env.state.board[1:]:
             if card is None or ADDON_SYNERGY_UPGRADE not in card.upgrades:
                 continue
             reactor, tech = self.card(card).addon_kinds
             counts[0] += reactor
             counts[1] += tech
+            counts[2] += reactor and tech
         return tuple(counts)
 
     def addon_bonus(self, card):

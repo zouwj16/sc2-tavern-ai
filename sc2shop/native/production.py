@@ -6,18 +6,19 @@ REACTOR_PRODUCTS = {2: ('Marine',), 6: ('Marine',), 7: ('Marauder',),
                     17: ('WarPig', 'Medivac'), 19: ('TaurenSpaceMarine',),
                     20: ('RaynorCommando',), 124: ('Spectre',), 128: ('Firebat',),
                     135: ('NovaSword',)}
+REACTOR_ADDONS = frozenset(('Reactor', 'TechReactor'))
+TECH_LAB_ADDONS = frozenset(('TechLab', 'TechReactor'))
 
 
 def addon_counts(env):
     counts = [[0, 0, 0] for _ in range(8)]
     for slot in live_slots(env):
         for unit in env.state.board[slot].units:
-            if unit.type == 'Reactor':
+            if unit.type in REACTOR_ADDONS:
                 counts[slot][0] += 1
-            elif unit.type == 'TechLab':
+            if unit.type in TECH_LAB_ADDONS:
                 counts[slot][1] += 1
-            elif unit.type == 'TechReactor':
-                counts[slot][1] += 1
+            if unit.type == 'TechReactor':
                 counts[slot][2] += 1
     for slot in live_slots(env):
         if counts[slot][2]:
@@ -33,7 +34,7 @@ def lab_count(env):
 
 
 def physical_labs(env):
-    return sum(unit.type in ('TechLab', 'TechReactor') and not unit.phantom
+    return sum(unit.type in TECH_LAB_ADDONS and not unit.phantom
                for slot in live_slots(env) for unit in env.state.board[slot].units)
 
 
@@ -105,11 +106,12 @@ def round_production(env, slot):
     if not card:
         return
     real = [u.type for u in card.units if not u.phantom]
-    if 'Reactor' in real and card.behavior == 'template':
+    reactor = any(kind in REACTOR_ADDONS for kind in real)
+    if reactor and card.behavior == 'template':
         products = next((REACTOR_PRODUCTS[role.template] for role in card.rules if role.template in REACTOR_PRODUCTS), ())
         for product in products:
             award(env, (slot,), ((product, 2 if card.gold else 1),))
-    if 'Reactor' in real and card.behavior == 'outlaw':
+    if reactor and card.behavior == 'outlaw':
         award(env,(slot,),(('WarPig' if card.custom5>=5 else 'Marine',1),))
     if 'TechReactor' in real and card.behavior == 'template':
         rapid(env, slot)

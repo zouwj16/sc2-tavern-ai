@@ -1,7 +1,7 @@
 """Explicit Terran card callbacks."""
 from .events import Event, EventKind
 from .mechanics import adjacent, aura, award, change_units, golden, live_slots, psionic_active
-from .production import change_addon, elite, lab_count
+from .production import REACTOR_ADDONS, change_addon, elite, lab_count
 
 
 def mission(env, slot, index, threshold):
@@ -142,7 +142,7 @@ def escort(env, slot, event):
 def infantry_tanks(env, slot, event):
     if event.kind is EventKind.ROUND_END:
         count = 4 if golden(env.state.board[slot]) else 2
-        targets = [i for i in live_slots(env, 0) if any(u.type == 'Reactor' for u in env.state.board[i].units)]
+        targets = [i for i in live_slots(env, 0) if any(u.type in REACTOR_ADDONS for u in env.state.board[i].units)]
         award(env, targets, (('Marine', count),))
         award(env, adjacent(env, slot, 0), (('Marine', count),))
 

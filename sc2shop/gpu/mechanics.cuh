@@ -128,7 +128,7 @@ __device__ void Engine::take_ordered(int receiver,const int* candidates,int coun
 }
 __device__ void Engine::round_production(int slot){
  p(w,"gv_反应堆额外生产已更新")=1;auto& c=w.board[slot];if(!c.present)return;
- bool reactor=unit_count(c,U_Reactor),tech=unit_count(c,U_TechReactor);int eggs=unit_count(c,U_YagdraEggBig);
+ bool reactor=reactor_addons(c),tech=unit_count(c,U_TechReactor);int eggs=unit_count(c,U_YagdraEggBig);
  if(reactor&&c.behavior==NORMAL){
   int product=0,second=0;
   for(int i=0;i<c.role_count&&!product;i++)switch(c.roles[i].template_id){

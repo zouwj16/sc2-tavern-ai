@@ -13,7 +13,7 @@ __device__ void Engine::special(int id,int slot,Event event){
   if(k==GAIN_SHADOW_ANY||k==ROUND_END){int n=0;for(int s=1;s<=7;s++)n+=live(w.board[s])&&bool(w.board[s].flags&PROJECTION);grant(slot,U_Part,n);}
   if(k==ROUND_END)for(int i=0;i<2;i++)manufacture(slot,4,U_ImmortalShadow,g);break;
  case 115:if(k==ROUND_END){int cost=g==2?1:3;if(w.player[P_MINERALS]>=cost){minerals(w,-cost);add_upgrade(slot,25);}}break;
- case 117:if(k==RAPID_SELF)award(self,{1,{{U_HellionTank2,g}}});else if(k==ROUND_END){int n=0;for(int s=1;s<=7;s++)if(live(w.board[s]))n+=unit_count(w.board[s],U_Reactor);award(self,{1,{{U_HellionTank2,n/(g==2?2:3)}}});}break;
+ case 117:if(k==RAPID_SELF)award(self,{1,{{U_HellionTank2,g}}});else if(k==ROUND_END){int n=0;for(int s=1;s<=7;s++)if(live(w.board[s]))n+=reactor_addons(w.board[s]);award(self,{1,{{U_HellionTank2,n/(g==2?2:3)}}});}break;
  case 118:
   if(k==ENTER_PRE){auto& recorded=p(w,"gv_奖励触发器_死亡之握已经记录过首张卡牌");auto& race=p(w,"gv_奖励触发器_死亡之握已经记录的卡牌种族");if(!recorded){recorded=1;race=w.board[event.subject].race;}c.race=race;}
   else if(k==ROUND_END&&aura(118)==slot)for(int good=1;good<=8;good++){int id=w.shop[good];if(!id||field(t,id,RACE)!=c.race)continue;

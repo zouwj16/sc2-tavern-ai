@@ -94,7 +94,9 @@ __device__ void Engine::fix_addons(int slot){
 __device__ void Engine::addon_counts(int counts[8][3]){
  for(int s=0;s<8;s++)for(int k=0;k<3;k++)counts[s][k]=0;
  for(int s=1;s<=7;s++)if(live(w.board[s])){
-  auto& c=w.board[s];for(int i=0;i<c.unit_count;i++){int u=c.units[i];if(u==U_Reactor)counts[s][0]++;else if(u==U_TechLab)counts[s][1]++;else if(u==U_TechReactor){counts[s][1]++;counts[s][2]++;}}
+  auto& c=w.board[s];for(int i=0;i<c.unit_count;i++){
+   int u=c.units[i];counts[s][0]+=is_reactor_addon(u);counts[s][1]+=is_tech_lab_addon(u);counts[s][2]+=u==U_TechReactor;
+  }
  }
  for(int s=1;s<=7;s++)if(live(w.board[s])&&counts[s][2])for(int i=1;i<=7;i++)if(adjacent(s)&(1u<<i)){counts[i][0]=max(1,counts[s][0]);counts[i][1]=max(1,counts[s][1]);}
  p(w,"gv_是否需要重载挂件")=0;

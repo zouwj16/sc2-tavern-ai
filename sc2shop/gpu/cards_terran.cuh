@@ -54,7 +54,7 @@ __device__ void Engine::terran(int id,int slot,Event event){
   else if(k==RAPID_SELF)change_family(slot,U_Wraith,U_MengskWraith,2*g);
   else if(k==ROUND_END&&psionic_active(slot))award(self,{1,{{U_DuskWing,g}}});break;
  case 15:
-  if(k==ROUND_END){unsigned m=0;for(int s=1;s<=7;s++)if(live(w.board[s])&&w.board[s].race==0&&unit_count(w.board[s],U_Reactor))m|=1u<<s;
+  if(k==ROUND_END){unsigned m=0;for(int s=1;s<=7;s++)if(live(w.board[s])&&w.board[s].race==0&&reactor_addons(w.board[s]))m|=1u<<s;
    award(m,{1,{{U_Marine,2*g}}});award(adjacent(slot,0),{1,{{U_Marine,2*g}}});}break;
  case 16:
   if(k==SELF_ENTER){unsigned m=adjacent(slot,0,true,false);if(m)change_addon(__ffs(m)-1,U_TechReactor);}

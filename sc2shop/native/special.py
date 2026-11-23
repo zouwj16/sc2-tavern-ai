@@ -3,7 +3,7 @@ from .events import EventKind, grant_units
 from .mechanics import (adjacent, aura, award, change_units, golden, hatch,
                         live_slots, powered, psionic_active, remove_card,
                         spawn, take_cards, warp)
-from .production import change_addon, exchange, lab_count, remove_unit
+from .production import REACTOR_ADDONS, change_addon, exchange, lab_count, remove_unit
 
 
 def manufacture(env, slot, price, product, amount):
@@ -35,7 +35,7 @@ def imperial_elite(env, slot, event):
     if event.kind is EventKind.RAPID_SELF:
         award(env, (slot,), (('HellionTank2', 2 if golden(card) else 1),))
     elif event.kind is EventKind.ROUND_END:
-        reactors = sum(u.type == 'Reactor' and not u.phantom
+        reactors = sum(u.type in REACTOR_ADDONS and not u.phantom
                        for i in live_slots(env) for u in env.state.board[i].units)
         award(env, (slot,), (('HellionTank2', reactors // (2 if golden(card) else 3)),))
 

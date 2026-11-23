@@ -177,6 +177,17 @@ __device__ bool Engine::dark_container(const Card& c)const{
 }
 __device__ bool same_units(const StaticTables& t,int a,int b){return a==b||t.morph[a]==b;}
 __device__ int unit_count(const Card& c,int id){int n=0;for(int i=0;i<c.unit_count;i++)n+=c.units[i]==id;return n;}
+__device__ bool is_reactor_addon(int id){return id==U_Reactor||id==U_TechReactor;}
+__device__ bool is_tech_lab_addon(int id){return id==U_TechLab||id==U_TechReactor;}
+__device__ int reactor_addons(const Card& c){int n=0;for(int i=0;i<c.unit_count;i++)n+=is_reactor_addon(c.units[i]);return n;}
+__device__ unsigned addon_kinds(const Card& c){
+ unsigned kinds=0;
+ for(int i=0;i<c.unit_count&&kinds!=3;i++){
+  const int id=c.units[i];
+  kinds|=unsigned(is_reactor_addon(id))|(unsigned(is_tech_lab_addon(id))<<1);
+ }
+ return kinds;
+}
 __device__ bool has_upgrade(const Card& c,int id){for(int i=0;i<c.upgrade_count;i++)if(c.upgrades[i]==id)return true;return false;}
 __device__ float economic(const StaticTables& t,int id){return t.unit_values[id*4];}
 }

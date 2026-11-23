@@ -189,7 +189,7 @@ class NativeTrainingEnv(NativeEconomy):
                 addon_synergy_upgrade_id=ADDON_SYNERGY_UPGRADE,
                 addon_synergy_coefficient=ADDON_SYNERGY_COEFFICIENT,
                 addon_synergy_max_stacks=ADDON_SYNERGY_MAX_STACKS,
-                addon_synergy_scope='matching Reactor or TechLab/TechReactor cards; upgraded cards set the shared count',
+                addon_synergy_scope='matching Reactor or TechLab; TechReactor matches both, one stack per upgraded source card',
                 range_power_per_point=PER_POINT,
                 range_compound_defaults=dict(RANGE_DEFAULTS),
                 shrink_beam_upgrade_id=36,
