@@ -129,9 +129,9 @@
     "checkpoint_seconds": 180,
     "async_checkpoints": true,
     "log_seconds": 30,
-    "xla_flags": "--xla_gpu_autotune_level=0 --xla_gpu_enable_triton_gemm=false",
+    "xla_flags": "--xla_gpu_autotune_level=4 --xla_gpu_enable_triton_gemm=true",
     "monte_carlo_warmup": false,
-    "jax_allocator": "platform",
+    "jax_allocator": "default",
     "scenario_reset": {
       "bank": ".local/mixed-combo-scenes-20261109/train.pt",
       "sha256": "5b513fff7f26cb5e938276a0376ca6bc1a8c11e98f75d4c94d214d26fcdd9e49",

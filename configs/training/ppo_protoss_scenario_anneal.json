@@ -129,9 +129,9 @@
     "checkpoint_seconds": 180,
     "async_checkpoints": true,
     "log_seconds": 30,
-    "xla_flags": "--xla_gpu_autotune_level=0 --xla_gpu_enable_triton_gemm=false",
+    "xla_flags": "--xla_gpu_autotune_level=4 --xla_gpu_enable_triton_gemm=true",
     "monte_carlo_warmup": false,
-    "jax_allocator": "platform",
+    "jax_allocator": "default",
     "scenario_reset": {
       "bank": ".local/scenario-kerrigan-20261109/train.pt",
       "sha256": "7681ba55157367c33017133af3c0e76142243b3c881472c547526ff57447feda",

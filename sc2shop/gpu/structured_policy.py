@@ -465,7 +465,7 @@ def forward(params, features, templates, units, mask, embed, detach_critic=False
         mixed=mixed+params['positions'];n=mixed.shape[1]
         def norm(x,name):
             from .fused_norm import layer_norm
-            return layer_norm(x.astype(jnp.float32),params[name+'.weight'],params[name+'.bias'])
+            return layer_norm(x.astype(jnp.bfloat16),params[name+'.weight'],params[name+'.bias'])
         layers=sum(k.endswith('.qkv.bias') for k in params)
         if 'relations.0.relation_bias' in params:
             ids=jnp.pad(templates,((0,0),(1,0)))
@@ -530,13 +530,19 @@ def forward(params, features, templates, units, mask, embed, detach_critic=False
             logits=linear(hidden,'local_head.2').astype(jnp.float32).squeeze(-1)
             if 'hero_local.weight' in params:
                 logits=logits+(hidden.astype(jnp.float32)*params['hero_local.weight'][hero,None]).sum(-1)
-        logits=jnp.where(mask,logits,-1e9);norms=[];maxima=[];legal=[];numbers=[]
-        for k in range(params['kind_head.bias'].shape[0]):
-            indices=jnp.array([i for i,v in enumerate(kinds) if v==k])
-            norms.append(jax.scipy.special.logsumexp(logits[:,indices],-1));maxima.append(logits[:,indices].max(-1))
-            legal.append(mask[:,indices].any(-1));numbers.append(jnp.maximum(mask[:,indices].sum(-1),1))
-        normalization=jnp.stack(norms,-1);maximum=jnp.stack(maxima,-1);valid=jnp.stack(legal,-1)
-        evidence=params['kind_evidence'][0]*maximum+params['kind_evidence'][1]*(normalization-jnp.log(jnp.stack(numbers,-1)))
+        logits=jnp.where(mask,logits,-1e9)
+        num_kinds=params['kind_head.bias'].shape[0]
+        groups=[[i for i,v in enumerate(kinds) if v==k] for k in range(num_kinds)]
+        max_group=max(len(group) for group in groups)
+        group_indices=jnp.array([group+[0]*(max_group-len(group)) for group in groups])
+        group_valid=jnp.array([[True]*len(group)+[False]*(max_group-len(group)) for group in groups])
+        grouped_logits=jnp.where(group_valid[None],logits[:,group_indices],-jnp.inf)
+        grouped_mask=mask[:,group_indices]&group_valid[None]
+        normalization=jax.scipy.special.logsumexp(grouped_logits,-1)
+        maximum=grouped_logits.max(-1)
+        valid=grouped_mask.any(-1)
+        numbers=jnp.maximum(grouped_mask.sum(-1),1)
+        evidence=params['kind_evidence'][0]*maximum+params['kind_evidence'][1]*(normalization-jnp.log(numbers))
         kind_logits=linear(context,'kind_head').astype(jnp.float32)
         if 'hero_kind.weight' in params:
             delta=params['hero_kind.weight'][hero].reshape(b,params['kind_head.bias'].shape[0],d+1)

@@ -194,9 +194,9 @@
     "async_checkpoints": true,
     "fault_capture": "boundary",
     "log_seconds": 30,
-    "xla_flags": "--xla_gpu_autotune_level=0 --xla_gpu_enable_triton_gemm=false",
+    "xla_flags": "--xla_gpu_autotune_level=4 --xla_gpu_enable_triton_gemm=true",
     "monte_carlo_warmup": false,
-    "jax_allocator": "platform"
+    "jax_allocator": "default"
   },
   "initial_live_rules": {
     "version": 1,

@@ -120,13 +120,31 @@ def objective(params, data, index, clip, entropy_coef, value_coef, gradient_buck
     return objective_with_statistics(params,data,index,clip,entropy_coef,value_coef,gradient_buckets)[0]
 
 
+PREDICT_CHUNK=4096
+
+
+def predict_forward(params, features, templates, units, mask):
+    batch=features.shape[0]
+    if batch>PREDICT_CHUNK and batch%PREDICT_CHUNK==0:
+        # Chunk large rollouts so intermediate transformer activations fit in L2 cache and cut peak VRAM.
+        chunks=batch//PREDICT_CHUNK
+        logits,value=jax.lax.map(lambda xs:forward(params,*xs),(
+            features.reshape(chunks,PREDICT_CHUNK,-1),
+            templates.reshape(chunks,PREDICT_CHUNK,-1),
+            units.reshape(chunks,PREDICT_CHUNK,-1),
+            mask.reshape(chunks,PREDICT_CHUNK,-1),
+        ))
+        return logits.reshape(batch,-1),value.reshape(batch)
+    return forward(params,features,templates,units,mask)
+
+
 class Learner:
     def __init__(self, model, lr=2e-5, clip=.2, entropy=.02, value_coef=.5, gradient_buckets=0, loss_function=objective, hierarchical_entropy=False, detach_critic=False, reference_enabled=False, reference_stride=1, microbatch=0):
         self.params={name:jax.dlpack.from_dlpack(value.detach()).copy() for name,value in model.state_dict().items()}
         self.m=jax.tree.map(jnp.zeros_like,self.params)
         self.v=jax.tree.map(jnp.zeros_like,self.params)
         self.step=jnp.array(0,dtype=jnp.int32)
-        self.predict=jax.jit(forward)
+        self.predict=jax.jit(predict_forward)
         self.hyper=jnp.array([lr,clip,entropy,value_coef,.5],dtype=jnp.float32)
         self.reference_enabled=reference_enabled
         if reference_enabled:self.hyper=jnp.append(self.hyper,0.)
