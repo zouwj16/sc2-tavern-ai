@@ -5,13 +5,15 @@ from .structured_policy import make_policy
 
 
 def expand(checkpoint, *, hero_film=False, hero_heads=False, ffn_width=None, layers=None,
-           ffn_initialization='split', hero_film_table=False):
+           ffn_initialization='split', hero_film_table=False, residual_value=False):
     architecture=deepcopy(checkpoint['architecture']);old=checkpoint['model']
     kind=architecture['kind']
     if hero_film_table and (hero_film or '-herofilm-' in kind):
         raise ValueError('Choose linear hero FiLM or independent hero modulation tables')
     if hero_film and '-herofilmtable-' in kind:
         raise ValueError('Choose linear hero FiLM or independent hero modulation tables')
+    if residual_value and '-value-' in kind:
+        raise ValueError('Residual deep value expansion requires a linear or residual-value source critic')
     if not kind.startswith('gpu-entity-') or '-legacy-' not in kind:
         raise ValueError('Student expansion requires an entity legacy attention checkpoint')
     old_layers=int(kind.rsplit('-',1)[1]);layers=old_layers if layers is None else layers
@@ -26,6 +28,7 @@ def expand(checkpoint, *, hero_film=False, hero_heads=False, ffn_width=None, lay
     if hero_film and '-herofilm-' not in kind:kind=kind.replace('entity-','entity-herofilm-',1)
     if hero_heads and '-heroheads-' not in kind:kind=kind.replace('entity-','entity-heroheads-',1)
     if hero_film_table and '-herofilmtable-' not in kind:kind=kind.replace('entity-','entity-herofilmtable-',1)
+    if residual_value and '-resvalue-' not in kind:kind=kind.replace('entity-','entity-resvalue-',1)
     kind=kind.rsplit('-',1)[0]+'-'+str(layers)
     architecture.update(kind=kind,ffn_width=ffn_width,hero_count=old['hero.weight'].shape[0]-1)
     with torch.random.fork_rng(devices=[]):
@@ -68,11 +71,17 @@ def expand(checkpoint, *, hero_film=False, hero_heads=False, ffn_width=None, lay
         new['film_table.weight'].zero_()
         if 'film_table.weight' in old:
             new['film_table.weight'][:,:old['film_table.weight'].shape[1]]=old['film_table.weight']
+    if 'critic.base.weight' in new and 'critic.weight' in old:
+        new['critic.base.weight']=old['critic.weight'].clone()
+        new['critic.base.bias']=old['critic.bias'].clone()
+        new['critic.residual.4.weight'].zero_()
+        new['critic.residual.4.bias'].zero_()
     model.load_state_dict(new,strict=True)
     architecture['parameters']=sum(p.numel() for p in model.parameters())
     receipt=dict(protocol='function-preserving-student-expansion-v1',source_architecture=checkpoint['architecture'],
         target_architecture=architecture,old_layers=old_layers,layers=layers,old_ffn_width=old_ffn,ffn_width=ffn_width,
         ffn_initialization=ffn_initialization,
         hero_film_table='film_table.weight' in new,
-        hero_film='film.weight' in new,hero_heads='hero_kind.weight' in new,optimizer='new',training_performed=False)
+        hero_film='film.weight' in new,hero_heads='hero_kind.weight' in new,
+        residual_value='critic.base.weight' in new,optimizer='new',training_performed=False)
     return dict(model=new,architecture=architecture),receipt

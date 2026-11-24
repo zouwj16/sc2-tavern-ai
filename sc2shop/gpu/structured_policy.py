@@ -42,6 +42,20 @@ def relation_layout():
              for j in range(32)] for i in range(32)]
 
 
+class ResidualCritic(nn.Module):
+    """Function-preserving deep critic: original linear value head plus zero-initialized MLP residual."""
+    def __init__(self, features, d):
+        super().__init__()
+        self.base = nn.Linear(d, 1)
+        self.residual = nn.Sequential(nn.Linear(features+d, 256), nn.Tanh(),
+            nn.Linear(256, 128), nn.Tanh(), nn.Linear(128, 1))
+        nn.init.zeros_(self.residual[4].weight)
+        nn.init.zeros_(self.residual[4].bias)
+
+    def forward(self, features, context):
+        return (self.base(context) + self.residual(torch.cat((features, context.detach()), -1))).squeeze(-1)
+
+
 class RelationLayer(nn.Module):
     def __init__(self, width, related=False):
         super().__init__()
@@ -74,7 +88,7 @@ class RelationLayer(nn.Module):
 
 
 class EntityPolicy(nn.Module):
-    def __init__(self, features, unit_count, width=256, token_width=64, attention_layers=0, rich=False, legacy=False, related=False, core=False, fasthead=False, descriptor_width=32, hybrid=False, private_value=False, unit_width=8, histogram=False, dense_counts=False, menu_vocab=False, hero_film=False, role_ids=False, hero_count=None, policy_units=None):
+    def __init__(self, features, unit_count, width=256, token_width=64, attention_layers=0, rich=False, legacy=False, related=False, core=False, fasthead=False, descriptor_width=32, hybrid=False, private_value=False, unit_width=8, histogram=False, dense_counts=False, menu_vocab=False, hero_film=False, role_ids=False, hero_count=None, policy_units=None, residual_value=False):
         super().__init__()
         self.compact_units = True
         self.dense_counts=dense_counts
@@ -130,9 +144,13 @@ class EntityPolicy(nn.Module):
             self.kind_evidence=nn.Parameter(torch.zeros(2,k))
             self.local_head=nn.Sequential(nn.Linear(3*d+16,d),nn.GELU(approximate='tanh'),nn.Linear(d,1))
             self.critic=nn.Linear(d,1)
+            if private_value and residual_value:
+                raise ValueError('Choose private value MLP or residual deep value head')
             if private_value:
                 self.critic=nn.Sequential(nn.Linear(features+d,256),nn.Tanh(),
                     nn.Linear(256,128),nn.Tanh(),nn.Linear(128,1))
+            elif residual_value:
+                self.critic=ResidualCritic(features,d)
             nn.init.orthogonal_(self.local_head[2].weight,.01);nn.init.zeros_(self.local_head[2].bias)
             if fasthead:
                 del self.kind_embedding,self.local_head
@@ -312,9 +330,13 @@ class EntityPolicy(nn.Module):
                 delta=self.hero_kind(hero).reshape(b,self.kind_head.out_features,d+1)
                 kind_logits=kind_logits+(delta[:,:,:d]*context[:,None]).sum(-1)+delta[:,:,d]
             kp=torch.log_softmax((kind_logits+torch.where(valid,evidence,0)).masked_fill(~valid,-1e9),-1)
-            critic_input=(torch.cat((features,context.detach()),-1)
-                          if isinstance(self.critic,nn.Sequential) else context)
-            return (logits-norm[:,kinds]+kp[:,kinds]).masked_fill(~mask,-1e9),self.critic(critic_input).squeeze(-1)
+            if isinstance(self.critic, ResidualCritic):
+                value = self.critic(features, context)
+            else:
+                critic_input=(torch.cat((features,context.detach()),-1)
+                              if isinstance(self.critic,nn.Sequential) else context)
+                value = self.critic(critic_input).squeeze(-1)
+            return (logits-norm[:,kinds]+kp[:,kinds]).masked_fill(~mask,-1e9),value
         hidden = self.body(torch.cat((context,tokens.flatten(1)),-1))
         kinds, rows = action_layout()
         tokens = torch.cat((torch.zeros_like(tokens[:,:1]),tokens),1)
@@ -329,7 +351,7 @@ def make_policy(features, unit_count, width=648, network='mlp', token_width=64, 
             raise ValueError('Choose linear hero FiLM or independent hero modulation tables')
         layers=int(network.rsplit('-',1)[1]) if '-attention-' in network or '-legacy-' in network else 0
         model=EntityPolicy(features,unit_count,width,token_width,layers,'-rich' in network,'-legacy-' in network,
-                            '-related-' in network,'-core-' in network,'-fasthead-' in network,128 if '-wide-' in network else 32,'-hybrid-' in network,'-value-' in network,32 if '-unit32-' in network else 8,'-counts-' in network,'-countdense-' in network,'-menuvocab-' in network,'-herofilm-' in network,'-roleids-' in network,hero_count,policy_units)
+                            '-related-' in network,'-core-' in network,'-fasthead-' in network,128 if '-wide-' in network else 32,'-hybrid-' in network,'-value-' in network,32 if '-unit32-' in network else 8,'-counts-' in network,'-countdense-' in network,'-menuvocab-' in network,'-herofilm-' in network,'-roleids-' in network,hero_count,policy_units,'-resvalue-' in network)
         if '-rewardids-' in network:
             if '-roleids-' not in network or not layers:raise ValueError('Pending rewards require ordered-role attention policy')
             model.add_pending_rewards()
@@ -602,8 +624,13 @@ def forward(params, features, templates, units, mask, embed, detach_critic=False
             delta=params['hero_kind.weight'][hero].reshape(b,params['kind_head.bias'].shape[0],d+1)
             kind_logits=kind_logits+(delta[:,:,:d]*context.astype(jnp.float32)[:,None]).sum(-1)+delta[:,:,d]
         kp=jax.nn.log_softmax(jnp.where(valid,kind_logits+jnp.where(valid,evidence,0),-1e9),-1)
-        if 'critic.0.weight' in params:
-            critic_context=jnp.concatenate((features,jax.lax.stop_gradient(context)),-1)
+        if 'critic.base.weight' in params:
+            base_context=jax.lax.stop_gradient(context) if detach_critic else context
+            critic_context=jnp.concatenate((features.astype(jnp.bfloat16),jax.lax.stop_gradient(context).astype(jnp.bfloat16)),-1)
+            residual=linear(jnp.tanh(linear(jnp.tanh(linear(critic_context,'critic.residual.0')),'critic.residual.2')),'critic.residual.4')
+            value=linear(base_context,'critic.base').astype(jnp.float32)+residual.astype(jnp.float32)
+        elif 'critic.0.weight' in params:
+            critic_context=jnp.concatenate((features.astype(jnp.bfloat16),jax.lax.stop_gradient(context).astype(jnp.bfloat16)),-1)
             value=linear(jnp.tanh(linear(jnp.tanh(linear(critic_context,'critic.0')),'critic.2')),'critic.4')
         else:
             critic_context=jax.lax.stop_gradient(context) if detach_critic else context

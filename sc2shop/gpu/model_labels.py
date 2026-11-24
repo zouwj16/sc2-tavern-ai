@@ -13,7 +13,9 @@ def model_label(architecture):
         label = '全连接'
     else:
         label = '结构化网络'
-    if '-value-' in kind:
+    if '-resvalue-' in kind:
+        label += ' · 残差独立价值'
+    elif '-value-' in kind:
         label += ' · 独立价值'
     if '-counts-' in kind or '-countdense-' in kind:
         label += ' · 全单位计数'

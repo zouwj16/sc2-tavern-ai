@@ -25,6 +25,8 @@ def source_and_inputs():
                                    {'hero_film_table':True},{'hero_film_table':True,'layers':3},
                                    {'layers':4},{'hero_film':True,'layers':3},{'ffn_width':256,'layers':3},
                                    {'ffn_width':256,'ffn_initialization':'zero'},
+                                   {'residual_value':True},
+                                   {'layers':4,'hero_heads':True,'hero_film_table':True,'residual_value':True},
                                    {'hero_film':True,'ffn_width':256,'layers':3}])
 def test_expansion_preserves_initial_outputs_and_source(options):
     base,saved,inputs=source_and_inputs();original={k:v.clone() for k,v in saved['model'].items()}
