@@ -523,12 +523,12 @@ def forward(params, features, templates, units, mask, embed, detach_critic=False
             relations=jnp.array(relation_layout())
         film=None
         if 'film.weight' in params:
-            film=(params['hero.weight'][hero].astype(jnp.float32)@params['film.weight'].astype(jnp.float32).T+params['film.bias']).reshape(b,layers,4,d)
+            film=(params['hero.weight'][hero].astype(jnp.bfloat16)@params['film.weight'].astype(jnp.bfloat16).T+params['film.bias'].astype(jnp.bfloat16)).reshape(b,layers,4,d)
         if 'film_table.weight' in params:
-            film=params['film_table.weight'][hero].astype(jnp.float32).reshape(b,layers,4,d)
+            film=params['film_table.weight'][hero].astype(jnp.bfloat16).reshape(b,layers,4,d)
         def modulated(x,name,i,j):
             x=norm(x,name)
-            return x if film is None else x*(1+film[:,i,j,None])+film[:,i,j+1,None]
+            return x if film is None else x*(jnp.bfloat16(1)+film[:,i,j,None])+film[:,i,j+1,None]
         for i in range(layers):
             if i==1 and 'core_positions' in params:
                 tokens=mixed[:,1:]
@@ -583,7 +583,7 @@ def forward(params, features, templates, units, mask, embed, detach_critic=False
             hidden=jax.nn.gelu(projected)
             logits=linear(hidden,'local_head.2').astype(jnp.float32).squeeze(-1)
             if 'hero_local.weight' in params:
-                logits=logits+(hidden.astype(jnp.float32)*params['hero_local.weight'][hero,None]).sum(-1)
+                logits=logits+(hidden*params['hero_local.weight'][hero,None].astype(jnp.bfloat16)).sum(-1).astype(jnp.float32)
         logits=jnp.where(mask,logits,-1e9)
         num_kinds=params['kind_head.bias'].shape[0]
         groups=[[i for i,v in enumerate(kinds) if v==k] for k in range(num_kinds)]
