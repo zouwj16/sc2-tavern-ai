@@ -120,7 +120,7 @@ def objective(params, data, index, clip, entropy_coef, value_coef, gradient_buck
     return objective_with_statistics(params,data,index,clip,entropy_coef,value_coef,gradient_buckets)[0]
 
 
-PREDICT_CHUNK=4096
+PREDICT_CHUNK=2048
 
 
 def predict_forward(params, features, templates, units, mask):

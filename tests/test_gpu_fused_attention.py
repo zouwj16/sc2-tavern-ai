@@ -28,6 +28,15 @@ class FusedAttentionTest(unittest.TestCase):
             actual, expected = np.asarray(actual, np.float32), np.asarray(expected, np.float32)
             relative = np.linalg.norm(actual - expected) / max(np.linalg.norm(expected), 1e-8)
             self.assertLess(relative, .01)
+            bias = jnp.asarray(rng.normal(size=(384,)) * .5, jnp.float32)
+            actual_b = jax.jit(lambda x, b: attention(x, present, b))(qkv, bias)
+            expected_b = jax.jit(lambda x, b: reference(x + b.astype(x.dtype), present))(qkv, bias)
+            np.testing.assert_allclose(np.asarray(actual_b, np.float32), np.asarray(expected_b, np.float32), rtol=.02, atol=.02)
+            gb_actual = jax.jit(jax.grad(lambda x, b: (attention(x, present, b).astype(jnp.float32) * dy).sum(), argnums=(0, 1)))(qkv, bias)
+            gb_expected = jax.jit(jax.grad(lambda x, b: (reference(x + b.astype(x.dtype), present).astype(jnp.float32) * dy).sum(), argnums=(0, 1)))(qkv, bias)
+            for a, e in zip(gb_actual, gb_expected):
+                af, ef = np.asarray(a, np.float32), np.asarray(e, np.float32)
+                self.assertLess(np.linalg.norm(af - ef) / max(np.linalg.norm(ef), 1e-8), .01)
 
 
 if __name__ == '__main__':

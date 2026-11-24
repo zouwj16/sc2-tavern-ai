@@ -66,8 +66,94 @@ def _backward_kernel(qkv, present, gradient, result):
     pl.store(result, (index[0], index[1], index[2] + 2 * HEADS * WIDTH), dv)
 
 
+def _forward_bias_kernel(qkv, bias, present, output):
+    batch, head = pl.program_id(0), pl.program_id(1)
+    rows, columns = jnp.arange(TOKENS), jnp.arange(WIDTH)
+    col_q = head * WIDTH + columns
+    col_k = col_q + HEADS * WIDTH
+    col_v = col_q + 2 * HEADS * WIDTH
+    bq = pl.load(bias, (col_q,)).astype(qkv.dtype)
+    bk = pl.load(bias, (col_k,)).astype(qkv.dtype)
+    bv = pl.load(bias, (col_v,)).astype(qkv.dtype)
+    q = pl.load(qkv, (batch, rows[:, None], col_q[None, :])) + bq[None, :]
+    k = pl.load(qkv, (batch, rows[:, None], col_k[None, :])) + bk[None, :]
+    v = pl.load(qkv, (batch, rows[:, None], col_v[None, :])) + bv[None, :]
+    legal = pl.load(present, (batch, rows))
+    scores = pl.dot(q, k.T).astype(qkv.dtype).astype(jnp.float32) / WIDTH ** .5
+    p = jax.nn.softmax(jnp.where(legal[None, :], scores, -1e9), -1)
+    result = pl.dot(p.astype(qkv.dtype), v).astype(qkv.dtype)
+    pl.store(output, (batch, rows[:, None], col_q[None, :]), result)
+
+
+def _backward_bias_kernel(qkv, bias, present, gradient, result, dbias):
+    batch, head = pl.program_id(0), pl.program_id(1)
+    rows, columns = jnp.arange(TOKENS), jnp.arange(WIDTH)
+    col_q = head * WIDTH + columns
+    col_k = col_q + HEADS * WIDTH
+    col_v = col_q + 2 * HEADS * WIDTH
+    bq = pl.load(bias, (col_q,)).astype(qkv.dtype)
+    bk = pl.load(bias, (col_k,)).astype(qkv.dtype)
+    bv = pl.load(bias, (col_v,)).astype(qkv.dtype)
+    q = pl.load(qkv, (batch, rows[:, None], col_q[None, :])) + bq[None, :]
+    k = pl.load(qkv, (batch, rows[:, None], col_k[None, :])) + bk[None, :]
+    v = pl.load(qkv, (batch, rows[:, None], col_v[None, :])) + bv[None, :]
+    dy = pl.load(gradient, (batch, rows[:, None], col_q[None, :]))
+    legal = pl.load(present, (batch, rows))
+    scores = pl.dot(q, k.T).astype(qkv.dtype).astype(jnp.float32) / WIDTH ** .5
+    p = jax.nn.softmax(jnp.where(legal[None, :], scores, -1e9), -1)
+    dp = pl.dot(dy, v.T).astype(qkv.dtype).astype(jnp.float32)
+    ds = jnp.where(legal[None, :], p * (dp - (p * dp).sum(-1)[:, None]) / WIDTH ** .5, 0.).astype(qkv.dtype)
+    dq = pl.dot(ds, k).astype(qkv.dtype)
+    dk = pl.dot(ds.T, q).astype(qkv.dtype)
+    dv = pl.dot(p.astype(qkv.dtype).T, dy).astype(qkv.dtype)
+    pl.store(result, (batch, rows[:, None], col_q[None, :]), dq)
+    pl.store(result, (batch, rows[:, None], col_k[None, :]), dk)
+    pl.store(result, (batch, rows[:, None], col_v[None, :]), dv)
+    pl.store(dbias, (batch, col_q), dq.astype(jnp.float32).sum(0))
+    pl.store(dbias, (batch, col_k), dk.astype(jnp.float32).sum(0))
+    pl.store(dbias, (batch, col_v), dv.astype(jnp.float32).sum(0))
+
+
+def _forward_bias(qkv, bias, present):
+    if qkv.shape[1:] != (TOKENS, 3 * HEADS * WIDTH) or qkv.dtype != jnp.bfloat16:
+        raise ValueError('Fused attention requires BF16 [batch,32,384] QKV')
+    batch = qkv.shape[0]
+    output = jax.ShapeDtypeStruct((batch, TOKENS, HEADS * WIDTH), qkv.dtype)
+    return pl.pallas_call(_forward_bias_kernel, out_shape=output, grid=(batch, HEADS),
+        compiler_params=plt.CompilerParams(num_warps=4), name='entity_attention_bias_forward')(qkv, bias, present)
+
+
 @jax.custom_vjp
-def attention(qkv, present):
+def attention_with_bias(qkv, bias, present):
+    if jax.default_backend() != 'gpu':
+        return reference(qkv + bias.astype(qkv.dtype), present)
+    return _forward_bias(qkv, bias, present)
+
+
+def _attention_bias_forward(qkv, bias, present):
+    if jax.default_backend() != 'gpu':
+        return reference(qkv + bias.astype(qkv.dtype), present), (qkv, bias, present, False)
+    return _forward_bias(qkv, bias, present), (qkv, bias, present, True)
+
+
+def _attention_bias_backward(saved, gradient):
+    qkv, bias, present, on_gpu = saved
+    if not on_gpu:
+        dqkv, db = jax.vjp(lambda x, b: reference(x + b.astype(x.dtype), present), qkv, bias)[1](gradient)
+        return dqkv, db, None
+    batch = qkv.shape[0]
+    outputs = (jax.ShapeDtypeStruct(qkv.shape, qkv.dtype),
+               jax.ShapeDtypeStruct((batch, 3 * HEADS * WIDTH), jnp.float32))
+    dqkv, db_part = pl.pallas_call(_backward_bias_kernel, out_shape=outputs, grid=(batch, HEADS),
+        compiler_params=plt.CompilerParams(num_warps=4), name='entity_attention_bias_backward')(qkv, bias, present, gradient)
+    return dqkv, db_part.sum(0).astype(bias.dtype), None
+
+
+attention_with_bias.defvjp(_attention_bias_forward, _attention_bias_backward)
+
+
+@jax.custom_vjp
+def _attention_nobias(qkv, present):
     if jax.default_backend() != 'gpu':
         return reference(qkv, present)
     return _forward(qkv, present)
@@ -89,4 +175,8 @@ def _attention_backward(saved, gradient):
     return result, None
 
 
-attention.defvjp(_attention_forward, _attention_backward)
+_attention_nobias.defvjp(_attention_forward, _attention_backward)
+
+
+def attention(qkv, present, bias=None):
+    return _attention_nobias(qkv, present) if bias is None else attention_with_bias(qkv, bias, present)

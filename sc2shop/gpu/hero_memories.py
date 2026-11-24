@@ -51,12 +51,13 @@ def jax_encode(params,templates,embed,linear):
     science=templates[:,BASE+1:BASE+p].astype(jnp.float32)
     stock=templates[:,BASE+p+1:BASE+p+STOCK].astype(jnp.float32)
     def pool(counts,weights):
-        return jnp.concatenate((counts/jnp.maximum(counts.sum(-1,keepdims=True),1)@weights,
-                                (jnp.log1p(counts)*.2)@weights),-1)
+        w=weights.astype(jnp.bfloat16)
+        return jnp.concatenate(((counts/jnp.maximum(counts.sum(-1,keepdims=True),1)).astype(jnp.bfloat16)@w,
+                                (jnp.log1p(counts)*.2).astype(jnp.bfloat16)@w),-1)
     offers=templates[:,BASE+p+STOCK:BASE+size(p)].reshape(-1,OFFER_ROWS,3)
     kind,value,cost=(offers[:,:,i] for i in range(3))
-    encoded=embed(params['template.weight'],jnp.where(kind==1,value,0))+embed(params['upgrade.weight'],jnp.where(kind==3,value,0))
-    scalars=jnp.stack((kind==1,kind==3,jnp.log1p(cost.astype(jnp.float32))*.2,kind!=0),-1).astype(encoded.dtype)
+    encoded=(embed(params['template.weight'],jnp.where(kind==1,value,0))+embed(params['upgrade.weight'],jnp.where(kind==3,value,0))).astype(jnp.bfloat16)
+    scalars=jnp.stack((kind==1,kind==3,jnp.log1p(cost.astype(jnp.float32))*.2,kind!=0),-1).astype(jnp.bfloat16)
     data=jnp.concatenate((pool(science,params['count_unit.weight'][1:]),pool(stock,params['template.weight'][1:]),
                           jnp.concatenate((encoded,scalars),-1).reshape(-1,OFFER_ROWS*36)),-1)
     return linear(jnp.tanh(linear(data,'hero_memory_encoder')),'hero_memory_projection')

@@ -366,6 +366,52 @@ def make_policy(features, unit_count, width=648, network='mlp', token_width=64, 
     return Policy(features,unit_count,width,compact_units=True)
 
 
+_ROW_GATHERER = None
+
+
+def _row_gatherer():
+    """Scatter-free gather over static action->token rows (contiguous slice-add VJP)."""
+    global _ROW_GATHERER
+    if _ROW_GATHERER is not None:
+        return _ROW_GATHERER
+    import jax
+    import jax.numpy as jnp
+    import numpy as np
+    _, rows = action_layout()
+    by_row = {}
+    for action, row in enumerate(rows):
+        by_row.setdefault(row, []).append(action)
+    if len(by_row) != 32:
+        raise ValueError(f'Expected 32 token rows in action_layout, got {len(by_row)}')
+    # Keep index table as a plain NumPy array so caching inside jax.jit never captures a tracer.
+    rows_arr = np.asarray(rows, dtype=np.int32)
+    # Build contiguous slice groups once so backward uses coalesced slice additions instead of atomic scatter-add.
+    groups = []
+    r = 0
+    while r < 32:
+        deg = len(by_row[r])
+        end = r + 1
+        while end < 32 and len(by_row[end]) == deg and all(by_row[end][k] == by_row[end - 1][k] + 1 for k in range(deg)):
+            end += 1
+        groups.append(tuple((by_row[r][k], by_row[end - 1][k] + 1) for k in range(deg)))
+        r = end
+
+    @jax.custom_vjp
+    def gather_rows(source):
+        return source[:, rows_arr]
+
+    def _fwd(source):
+        return source[:, rows_arr], None
+
+    def _bwd(_, gradient):
+        parts = [sum(gradient[:, start:stop] for start, stop in spans) for spans in groups]
+        return (jnp.concatenate(parts, axis=1),)
+
+    gather_rows.defvjp(_fwd, _bwd)
+    _ROW_GATHERER = gather_rows
+    return _ROW_GATHERER
+
+
 def forward(params, features, templates, units, mask, embed, detach_critic=False):
     memory_templates=templates
     import jax
@@ -389,6 +435,7 @@ def forward(params, features, templates, units, mask, embed, detach_critic=False
     if 'semantic_table' in params:
         public=jax.lax.stop_gradient(params['semantic_table'])[templates]
         cards=cards+linear(jax.nn.gelu(linear(public,'semantic_card.0')),'semantic_card.2')*(templates!=0)[...,None]
+    shop_cards,board_cards,choice_cards=cards[:,:14],cards[:,14:21],cards[:,21:]
     options=features[:,g+665:g+745].reshape(b,10,8)
     if 'purpose.weight' in params:
         decoded=jnp.rint(jnp.expm1(options.astype(jnp.float32)*5)).astype(jnp.int32)
@@ -398,7 +445,7 @@ def forward(params, features, templates, units, mask, embed, detach_critic=False
             unit_options=embed(params['unit.weight'],jnp.where(ids<p,ids,0)).reshape(b,10,2*unit_width)
         else:unit_options=embed(params['unit.weight'],decoded[:,:,6:8]).reshape(b,10,2*unit_width)
         extra=unit_options.astype(jnp.bfloat16)@params['option_unit.weight'].astype(jnp.bfloat16).T
-        cards=jnp.concatenate((cards[:,:21],cards[:,21:]+embed(params['upgrade.weight'],upgrades)+extra),1)
+        choice_cards=choice_cards.astype(jnp.bfloat16)+embed(params['upgrade.weight'],upgrades).astype(jnp.bfloat16)+extra
     raw = features[:,g:g+665].reshape(b,7,95)
     if histogram:
         if descriptor_width:
@@ -406,8 +453,10 @@ def forward(params, features, templates, units, mask, embed, detach_critic=False
             counts=units[:,:7*p].reshape(b,7,p)[...,1:].astype(jnp.float32)
             proportions=counts/jnp.maximum(counts.sum(-1,keepdims=True),1)
             table=params['count_unit.weight'][1:].astype(jnp.bfloat16)
-            composition=jnp.concatenate((features[:,-7*descriptor_width:].reshape(b,7,descriptor_width),
-                proportions.astype(jnp.bfloat16)@table,(jnp.log1p(counts)*.2).astype(jnp.bfloat16)@table),-1)
+            board = jnp.concatenate((raw.astype(jnp.bfloat16),
+                features[:,-7*descriptor_width:].reshape(b,7,descriptor_width).astype(jnp.bfloat16),
+                proportions.astype(jnp.bfloat16)@table,(jnp.log1p(counts)*.2).astype(jnp.bfloat16)@table,
+                board_cards.astype(jnp.bfloat16)),-1)
         else:
             packed=units.reshape(b,7,200).astype(jnp.int32)
             counts=(packed>>16).astype(jnp.float32)
@@ -415,10 +464,11 @@ def forward(params, features, templates, units, mask, embed, detach_critic=False
             encoded=embed(params['count_unit.weight'],packed&65535)
             composition=jnp.concatenate(((proportions[...,None]*encoded).sum(2),
                                          ((jnp.log1p(counts)*.2)[...,None]*encoded).sum(2)),-1)
+            board = jnp.concatenate((raw,composition,board_cards),-1)
     else:
         composition=jnp.concatenate((features[:,-7*descriptor_width:].reshape(b,7,descriptor_width),
                                      embed(params['unit.weight'],units).reshape(b,7,4*unit_width)),-1)
-    board = jnp.concatenate((raw,composition,cards[:,14:21]),-1)
+        board = jnp.concatenate((raw,composition,board_cards),-1)
     first=linear(board,'entity.0')
     if role_ids is not None:
         roles=embed(params['template.weight'],role_ids)*(role_ids!=0)[...,None]
@@ -428,21 +478,20 @@ def forward(params, features, templates, units, mask, embed, detach_critic=False
         explicit=jnp.concatenate((jnp.log1p(counts)*.2,raw[:,:,34:75]),-1)
         board=board+linear(jax.nn.gelu(linear(explicit,'semantic_board.0')),'semantic_board.2')
     board=board*(raw[:,:,:1]!=0)
-    shop = jnp.tanh(linear(cards[:,:14],'shop'))*(templates[:,:14]!=0)[...,None]
-    choice = jnp.tanh(linear(jnp.concatenate((cards[:,21:],features[:,g+665:g+745].reshape(b,10,8)),-1),'choice'))
-    tokens = jnp.concatenate((shop,board,choice),1)
+    shop = jnp.tanh(linear(shop_cards,'shop'))*(templates[:,:14]!=0)[...,None]
+    choice = jnp.tanh(linear(jnp.concatenate((choice_cards.astype(jnp.bfloat16),options.astype(jnp.bfloat16)),-1),'choice'))
     hero = jnp.clip(jnp.rint(jnp.expm1(features[:,1].astype(jnp.float32)*5)).astype(jnp.int32),0,params['hero.weight'].shape[0]-1)
-    packs = jnp.rint(jnp.expm1(features[:,14].astype(jnp.float32)*5)).astype(jnp.int32)
-    bits = ((packs[:,None]>>jnp.arange(13))&1).astype(features.dtype)
     hero_encoded=params['hero.weight'][hero]
     if 'purpose.weight' in params:
-        bits=jnp.concatenate((jnp.zeros((b,1),dtype=features.dtype),(features[:,g-64:g-52]>0).astype(features.dtype)),1)
+        bits=jnp.concatenate((jnp.zeros((b,1),dtype=jnp.bfloat16),(features[:,g-64:g-52]>0).astype(jnp.bfloat16)),1)
         purpose=jnp.rint(jnp.expm1(features[:,g-51].astype(jnp.float32)*5)).astype(jnp.int32)
         hero_encoded=hero_encoded+params['purpose.weight'][purpose]
+    else:
+        packs = jnp.rint(jnp.expm1(features[:,14].astype(jnp.float32)*5)).astype(jnp.int32)
+        bits = ((packs[:,None]>>jnp.arange(13))&1).astype(jnp.bfloat16)
     if route is not None:hero_encoded=hero_encoded+params['route.weight'][route]
-    context=jnp.concatenate((features[:,:g],hero_encoded,bits),-1)
+    context=jnp.concatenate((features[:,:g].astype(jnp.bfloat16),hero_encoded.astype(jnp.bfloat16),bits),-1)
     if 'positions' in params:
-        import jax
         present=jnp.concatenate((jnp.ones((b,1),dtype=bool),templates[:,:14]!=0,raw[:,:,0]!=0,
             (options!=0).any(-1)|mask[:,jnp.array(choice_actions())]),1)
         context_token=linear(context,'context')
@@ -451,18 +500,19 @@ def forward(params, features, templates, units, mask, embed, detach_critic=False
             context_token=context_token+jax_encode(params,memory_templates,embed,linear)
         if reward_rows is not None:
             ids=reward_rows[:,:,0]
-            scalars=jnp.log1p(reward_rows[:,:,1:].astype(jnp.float32))*.2
-            encoded=jnp.tanh(linear(jnp.concatenate((embed(params['template.weight'],ids),scalars),-1),'reward_encoder'))
+            scalars=(jnp.log1p(reward_rows[:,:,1:].astype(jnp.float32))*.2).astype(jnp.bfloat16)
+            encoded=jnp.tanh(linear(jnp.concatenate((embed(params['template.weight'],ids).astype(jnp.bfloat16),scalars),-1),'reward_encoder'))
             context_token=context_token+linear((encoded*(ids!=0)[...,None]).sum(1),'reward_projection')
-        mixed=jnp.concatenate((context_token[:,None,:],tokens),1)
+        mixed=jnp.concatenate((context_token[:,None,:],shop,board,choice),1).astype(jnp.bfloat16)
         attention_present=present
         if params['positions'].shape[0]==11:
+            tokens=mixed[:,1:]
             groups=((1,9),(9,15),(22,32))
             pooled=[(mixed[:,s:e]*present[:,s:e,None]).sum(1,keepdims=True)/(e-s) for s,e in groups]
             mixed=jnp.concatenate((mixed[:,:1],pooled[0],pooled[1],mixed[:,15:22],pooled[2]),1)
             attention_present=jnp.concatenate((present[:,:1],present[:,1:9].any(1,keepdims=True),
                 present[:,9:15].any(1,keepdims=True),present[:,15:22],present[:,22:32].any(1,keepdims=True)),1)
-        mixed=mixed+params['positions'];n=mixed.shape[1]
+        mixed=mixed+params['positions'].astype(jnp.bfloat16);n=mixed.shape[1]
         def norm(x,name):
             from .fused_norm import layer_norm
             return layer_norm(x.astype(jnp.bfloat16),params[name+'.weight'],params[name+'.bias'])
@@ -484,16 +534,18 @@ def forward(params, features, templates, units, mask, embed, detach_critic=False
                 tokens=mixed[:,1:]
                 groups=((1,9),(9,15),(22,32))
                 pooled=[(mixed[:,s:e]*present[:,s:e,None]).sum(1,keepdims=True)/(e-s) for s,e in groups]
-                mixed=jnp.concatenate((mixed[:,:1],pooled[0],pooled[1],mixed[:,15:22],pooled[2]),1)+params['core_positions']
+                mixed=jnp.concatenate((mixed[:,:1],pooled[0],pooled[1],mixed[:,15:22],pooled[2]),1)+params['core_positions'].astype(jnp.bfloat16)
                 attention_present=jnp.concatenate((present[:,:1],present[:,1:9].any(1,keepdims=True),
                     present[:,9:15].any(1,keepdims=True),present[:,15:22],present[:,22:32].any(1,keepdims=True)),1)
                 n=11
             name=f'relations.{i}'
-            qkv=linear(modulated(mixed,name+'.norm1',i,0),name+'.qkv')
+            h1=modulated(mixed,name+'.norm1',i,0)
             if n==32 and d==128 and name+'.relation_bias' not in params:
                 from .fused_attention import attention
-                y=attention(qkv,attention_present)
+                qkv=(h1.reshape(-1,d).astype(jnp.bfloat16)@params[name+'.qkv.weight'].astype(jnp.bfloat16).T).reshape(b,n,3*d)
+                y=attention(qkv,attention_present,params[name+'.qkv.bias'])
             else:
+                qkv=linear(h1,name+'.qkv')
                 q,k,v=jnp.transpose(qkv.reshape(b,n,3,4,d//4),(2,0,3,1,4))
                 scores=(q@jnp.swapaxes(k,-1,-2)).astype(jnp.float32)/(d//4)**.5
                 if name+'.relation_bias' in params:
@@ -507,6 +559,8 @@ def forward(params, features, templates, units, mask, embed, detach_critic=False
             mixed=jnp.concatenate((mixed[:,:1],tokens[:,:8]+mixed[:,1:2],tokens[:,8:14]+mixed[:,2:3],
                 mixed[:,3:10],tokens[:,21:]+mixed[:,10:11]),1)
         tokens=mixed[:,1:]
+    else:
+        tokens = jnp.concatenate((shop,board,choice),1)
     if 'local_head.0.weight' in params:
         x=norm(mixed,'final_norm');pooled=[];counts=[]
         for start,end in ((0,8),(8,14),(14,21),(21,31)):
@@ -516,16 +570,16 @@ def forward(params, features, templates, units, mask, embed, detach_critic=False
         context=jax.nn.gelu(norm(linear(jnp.concatenate([x[:,0],*pooled,*counts],-1),'readout.0'),'readout.1'))
         kinds,rows=action_layout()
         weight=params['local_head.0.weight'].astype(jnp.bfloat16)
-        projected=(context.astype(jnp.bfloat16)@weight[:,:d].T)[:,None,:]
+        base_proj=(context.astype(jnp.bfloat16)@weight[:,:d].T+
+                   x[:,0].astype(jnp.bfloat16)@weight[:,2*d:3*d].T+
+                   params['local_head.0.bias'].astype(jnp.bfloat16))[:,None,:]
         source=x.astype(jnp.bfloat16)@weight[:,d:2*d].T
-        global_source=x[:,:1].astype(jnp.bfloat16)@weight[:,2*d:3*d].T
         if 'candidate_heads.weight' in params:
-            projected=projected+source+global_source+params['local_head.0.bias']
+            projected=base_proj+source
             logits=linear(jax.nn.gelu(projected),'candidate_heads')[:,jnp.array(rows),jnp.array(kinds)].astype(jnp.float32)
         else:
             kind=params['kind_embedding.weight'][jnp.array(kinds)]
-            projected=projected+source[:,jnp.array(rows)]+global_source
-            projected=projected+(kind.astype(jnp.bfloat16)@weight[:,3*d:].T)[None]+params['local_head.0.bias']
+            projected=base_proj+_row_gatherer()(source)+(kind.astype(jnp.bfloat16)@weight[:,3*d:].T)[None]
             hidden=jax.nn.gelu(projected)
             logits=linear(hidden,'local_head.2').astype(jnp.float32).squeeze(-1)
             if 'hero_local.weight' in params:
