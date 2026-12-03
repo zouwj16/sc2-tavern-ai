@@ -74,6 +74,8 @@ All numbers below are measured on a **single NVIDIA RTX 5090** and include full 
 
 In the 2-hour Wave-2 run (7,197 training seconds), a single RTX 5090 processed **2.70 billion environment steps** (375k steps/s wall-clock average including periodic 4,032-game evaluations and async checkpointing). Removing the CPU bottleneck fundamentally changed our research workflow: hypothesis tests, 24-run architecture ablations, and multi-billion-step RL runs became single-GPU, few-hour iterations.
 
+Notably, the CUDA rule-engine kernels were written by **GPT-6.1-sol** and verified step-by-step against the Python reference implementation. Historically, even when GPU simulation was theoretically faster, the engineering cost of manually porting and debugging thousands of lines of branch-heavy game logic in CUDA kept most complex RL environments on CPU. With modern AI coding capabilities sharply lowering that barrier, refactoring diverse complex RL environments into CUDA becomes a practical lever for unlocking substantially higher RL training efficiency.
+
 ---
 
 ## 3. Reward Design: Analytical Proxy vs. Learned Combat Predictors
