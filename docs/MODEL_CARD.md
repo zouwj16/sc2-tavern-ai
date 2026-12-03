@@ -59,11 +59,18 @@ Reward is board power over rounds 1–15, a hand-written estimate of unit value
 with upgrades and buffs (`sc2shop/rl/evaluation_scoring.py`). No combat is
 simulated, so the reward is a proxy for winning, not a win rate.
 
-## Evaluation
+## Evaluation (historical v1.0.0 15-round baseline)
 
-Formal card pool, permanent scoring, argmax actions, 4,032 paired games
-(63 heroes × 64; same seeds, heroes and expansion packs for every model),
-`scripts/evaluate.py checkpoint --seed 1`.
+Measured on **2026-11-04** under the v1.0.0 15-round protocol: formal card pool,
+permanent scoring, argmax actions, 4,032 paired games (63 heroes × 64; same
+seeds, heroes and expansion packs for every model). Note that current
+`scripts/evaluate.py checkpoint` defaults to 16 rounds (`--rounds 15` selects a
+15-round episode):
+
+```bash
+python scripts/evaluate.py checkpoint --root . --seed 1 --rounds 15 \
+    --checkpoint models/student.pt --output runs/eval-student
+```
 
 | Model | Objective J | Round-15 power |
 | --- | --- | --- |

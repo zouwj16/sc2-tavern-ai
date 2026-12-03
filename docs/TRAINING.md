@@ -225,7 +225,10 @@ files only and can be started or stopped at any time.
 ## Remote launches from Windows
 
 On Windows the entries can upload the committed checkout to a Linux host over SSH
-and run there. Add a `remote` section to `configs/launch/defaults.json`:
+and run there. Add a `remote` section to the Git-ignored `.sc2-local.json` (or a
+file selected via `SC2_LOCAL_CONFIG`; see `configs/launch/local.example.json` and
+[local deployment](LOCAL_DEPLOYMENT.md)) rather than editing tracked
+`configs/launch/defaults.json`:
 
 ```json
 "remote": {"host": "user@gpu-host", "port": 22, "python": "/path/to/venv/bin/python", "root": "/data/sc2-tavern"}

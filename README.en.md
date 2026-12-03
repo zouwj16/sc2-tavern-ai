@@ -16,7 +16,7 @@ A reinforcement-learning AI for the shop phase of **SC2 Tavern** (星际酒馆),
 
 ## Results
 
-4,032 paired games (63 heroes × 64, formal card pool, permanent scoring, argmax):
+4,032 paired games (historical v1.0.0 15-round baseline measured 2026-11-04, 63 heroes × 64, formal card pool, permanent scoring, argmax; current code defaults to 16 rounds, see [docs/RESULTS.md](docs/RESULTS.md)):
 
 | Model | Parameters | Objective J | Round-15 power |
 | --- | ---: | ---: | ---: |

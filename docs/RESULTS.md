@@ -23,10 +23,16 @@ Two metrics are reported:
 Board power is a hand-written estimate of unit value including upgrades and buffs.
 No combat is simulated, so neither metric is a win rate.
 
-## Released models
+## Released models (historical v1.0.0 15-round baseline)
+
+The table below was measured on **2026-11-04** under the v1.0.0 **15-round**
+evaluation protocol (`--rounds 15`). Current `scripts/evaluate.py checkpoint`
+defaults to 16 rounds and updated reward rules (`docs/LOCAL_DEPLOYMENT.md`), so
+running the command on current `HEAD` produces 16-round numbers rather than
+reproducing the historical v1.0.0 table verbatim:
 
 ```bash
-python scripts/evaluate.py checkpoint --root . --seed 1 --output runs/eval-models \
+python scripts/evaluate.py checkpoint --root . --seed 1 --rounds 15 --output runs/eval-models \
     --checkpoint models/student.pt --checkpoint models/teachers/T.pt \
     --checkpoint models/teachers/P.pt --checkpoint models/teachers/Z.pt \
     --checkpoint models/teachers/N.pt
@@ -90,7 +96,7 @@ now uses the single current distillation recipe (7.5% target, 7%–8% confirmati
 
 ```bash
 python scripts/evaluate.py search --root . --checkpoint models/student.pt \
-    --budgets 0,32 --batch 48 --output runs/search
+    --budgets 0,32 --parallel 4 --batch 48 --output runs/search
 ```
 
 PUCT with depth 4, 2 chance samples per expansion, top-5 actions, 4 parallel

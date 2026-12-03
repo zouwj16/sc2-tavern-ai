@@ -135,9 +135,9 @@ To merge teachers into a single deployable student, we run **online distillation
 2. **Router calibration** (`scripts/calibrate_router.py`): The scalar multipliers $\alpha = (\alpha_T, \alpha_P, \alpha_Z, \alpha_N)$ are calibrated across all 63 heroes to hit target game shares—currently **30.83% / 30.83% / 30.83% / 7.5%** for T/P/Z/N (with independent 64-games/hero confirmation requiring Neutral inside 7%–8%; earlier 10% neutral calibration used `[1.0, 0.9305, 0.8632, 0.9538]`).
 3. **Mixed teacher/student replay**: Rollouts alternate between routed-teacher games (60%) and student-driven correction games (40%, DAgger-style state coverage) written into a fixed-capacity GPU ring FIFO buffer (524,288 decision-only rows). Sparse chunked routing executes only the active teacher per world after round 8. When specialists are present, specialist rows receive 4× replay sampling weight and 0.75 hard-target weight (vs. 0.25 for base rows); value regression weight is `0.1`.
 
-### 5.2 Released Public Models (4,032 Paired Games)
+### 5.2 Released Public Models (4,032 Paired Games, Historical v1.0.0 15-Round Baseline)
 
-Evaluated on **4,032 paired games** (63 heroes × 64, identical seeds and expansion packs, formal card pool, permanent scoring, argmax):
+Evaluated on **2026-11-04** under the v1.0.0 15-round protocol across **4,032 paired games** (63 heroes × 64, identical seeds and expansion packs, formal card pool, permanent scoring, argmax; current code defaults to 16 rounds):
 
 | Model | Role | Parameters | Objective **J** | Round-15 Power (**P15**) |
 | --- | --- | ---: | ---: | ---: |
