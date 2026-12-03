@@ -326,7 +326,7 @@ svg.wires { position:absolute; left:0; top:0; }
 
 <!-- 6. mcts_tradeoff -->
 <section class="fig" id="mcts_tradeoff" style="width:1600px;height:760px">
-  <div class="title" data-zh="GPU 批量随机 PUCT（MCTS）：质量与延迟实测" data-en="GPU batched stochastic PUCT (MCTS): quality vs latency"></div>
+  <div class="title" data-zh="GPU 批量 MCTS：质量与延迟实测" data-en="GPU batched MCTS: quality vs latency"></div>
   <div class="note" style="left:56px;top:84px;font-size:16.5px" data-zh="固定 Z 策略，6,144 局配对评测（48 英雄 × 128 局，永久评分，净 J 含低战力惩罚），误差线为 95% 配对 bootstrap 区间" data-en="Fixed Z policy, 6,144 paired games (48 heroes × 128, permanent scoring, net J), error bars show 95% paired bootstrap CI"></div>
 
   <div class="box" style="left:56px;top:130px;width:1010px;height:500px;padding:18px 20px">
@@ -351,8 +351,8 @@ svg.wires { position:absolute; left:0; top:0; }
   <div class="stats">
     <div><b>0.93 ms</b><span data-zh="纯前向单决策中位延迟" data-en="argmax forward median latency"></span></div>
     <div><b>+1.95%</b><span data-zh="8 步策略续演 (13.2 ms)" data-en="8-step policy rollout (13.2 ms)"></span></div>
-    <div><b>+2.33% / +2.23%</b><span data-zh="PUCT 4×32 c=0.5 主测 / 复核" data-en="PUCT 4×32 c=0.5 main / confirm"></span></div>
-    <div><b>+3.04%</b><span data-zh="PUCT 4×64 c=0.5 (72.7 ms)" data-en="PUCT 4×64 c=0.5 (72.7 ms)"></span></div>
+    <div><b>+2.33% / +2.23%</b><span data-zh="MCTS 4×32 c=0.5 主测 / 复核" data-en="MCTS 4×32 c=0.5 main / confirm"></span></div>
+    <div><b>+3.04%</b><span data-zh="MCTS 4×64 c=0.5 (72.7 ms)" data-en="MCTS 4×64 c=0.5 (72.7 ms)"></span></div>
   </div>
 </section>
 
@@ -437,10 +437,10 @@ const el = (parent, tag, attrs, text) => {
     { ms: 0.93, gain: 0.00, lo: 0.00, hi: 0.00, lbl: lang === 'zh' ? '纯前向 (0.93ms)' : 'Argmax (0.93ms)', kind: 'base', dx: 12, dy: -10 },
     { ms: 2.81, gain: 0.56, lo: 0.12, hi: 1.00, lbl: lang === 'zh' ? '1 步搜索' : '1-Step', kind: 'roll', dx: 12, dy: 4 },
     { ms: 13.17, gain: 1.95, lo: 1.43, hi: 2.45, lbl: lang === 'zh' ? '8 步续演 (13.2ms)' : '8-Step Rollout (13.2ms)', kind: 'roll', dx: -14, dy: -16, anchor: 'end' },
-    { ms: 18.84, gain: 1.15, lo: 0.76, hi: 1.55, lbl: 'PUCT 4×16 c=1.5', kind: 'c15', dx: 12, dy: 14 },
-    { ms: 36.72, gain: 2.33, lo: 1.84, hi: 2.84, lbl: lang === 'zh' ? 'PUCT 4×32 c=0.5 ★' : 'PUCT 4×32 c=0.5 ★', kind: 'c05', dx: -14, dy: -16, anchor: 'end' },
+    { ms: 18.84, gain: 1.15, lo: 0.76, hi: 1.55, lbl: 'MCTS 4×16 c=1.5', kind: 'c15', dx: 12, dy: 14 },
+    { ms: 36.72, gain: 2.33, lo: 1.84, hi: 2.84, lbl: lang === 'zh' ? 'MCTS 4×32 c=0.5 ★' : 'MCTS 4×32 c=0.5 ★', kind: 'c05', dx: -14, dy: -16, anchor: 'end' },
     { ms: 72.18, gain: 2.53, lo: 2.08, hi: 3.00, lbl: '4×64 c=1.5', kind: 'c15', dx: 0, dy: 56, anchor: 'middle' },
-    { ms: 72.69, gain: 3.04, lo: 2.54, hi: 3.55, lbl: 'PUCT 4×64 c=0.5 ★', kind: 'c05', dx: -14, dy: -16, anchor: 'end' },
+    { ms: 72.69, gain: 3.04, lo: 2.54, hi: 3.55, lbl: 'MCTS 4×64 c=0.5 ★', kind: 'c05', dx: -14, dy: -16, anchor: 'end' },
     { ms: 142.73, gain: 2.80, lo: 2.32, hi: 3.28, lbl: '4×128 c=1.5', kind: 'c15', dx: 10, dy: 18 },
     { ms: 283.09, gain: 3.23, lo: 2.74, hi: 3.73, lbl: '4×256 c=1.5', kind: 'c15', dx: -12, dy: -18, anchor: 'end' },
   ];
@@ -452,8 +452,8 @@ const el = (parent, tag, attrs, text) => {
 
   // Legend
   const leg = [
-    { c: '#5a3cf0', t: lang === 'zh' ? 'PUCT (c=0.5)' : 'PUCT (c=0.5)' },
-    { c: '#9b8ce8', t: lang === 'zh' ? 'PUCT (c=1.5)' : 'PUCT (c=1.5)' },
+    { c: '#5a3cf0', t: lang === 'zh' ? 'MCTS (c=0.5)' : 'MCTS (c=0.5)' },
+    { c: '#9b8ce8', t: lang === 'zh' ? 'MCTS (c=1.5)' : 'MCTS (c=1.5)' },
     { c: '#ffcd3c', t: lang === 'zh' ? '策略续演 (非 MCTS)' : 'Policy Rollout' },
     { c: '#17132e', t: lang === 'zh' ? '纯前向基线' : 'Argmax Forward' },
   ];

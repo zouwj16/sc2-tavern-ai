@@ -95,7 +95,7 @@ $$\log \pi(a) = \log p(\text{kind}) + \log p(a \mid \text{kind})$$
 
 ### 3.2 更合理的路线：训练战斗胜负预测器
 
-需要坦诚的是，人工设计的战力系数只是工程上的务实妥协。**理论上更根本的做法，是收集真实对战样本并训练一个神经网络战斗胜负预测器（Combat Outcome Predictor）**——输入双方阵容与站位，直接预测胜率与期望血量损益，再以此作为强化学习的奖励信号（类似 Riot Games 在《云顶之弈》AI 中采用神经网络代理战斗模型替代重型引擎模拟的思路）。这样模型能够自动学到兵种克制、防空短板和阵型几何，而无需人工维护大量战力系数。受限于数据采集和工程精力，本项目暂未实现这条路线，但我们认为它是后续提升上限最值得投入的方向。
+需要坦诚的是，人工设计的战力系数只是工程上的务实妥协。**理论上更根本的做法，是收集真实对战样本并训练一个神经网络战斗胜负预测器（Combat Outcome Predictor）**——输入双方阵容与站位，直接预测胜率与期望血量损益，再以此作为强化学习的奖励信号（类似 Riot Games 在 [GDC 2023：《Simulating Teamfight Tactics Using Deep Learning for Fast Reinforcement Learning AI Training》](https://gdcvault.com/play/1029228/Machine-Learning-Summit-Simulating-Teamfight) 中在引擎外用神经网络预测《云顶之弈》对局结果的思路）。这样模型能够自动学到兵种克制、防空短板和阵型几何，而无需人工维护大量战力系数。受限于数据采集和工程精力，本项目暂未实现这条路线，但我们认为它是后续提升上限最值得投入的方向。
 
 ---
 
