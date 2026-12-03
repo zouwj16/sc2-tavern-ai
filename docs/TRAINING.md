@@ -23,7 +23,7 @@ python -m pip install -r requirements.txt           # torch 2.7.1+cu128, numpy, 
 python -m pip install --target envs/gpu-jax -r requirements-gpu-jax.txt   # JAX 0.6.2 + CUDA 12 wheels
 python -m pip install --no-deps -e .
 python scripts/check_installation.py
-sha256sum -c models/SHA256SUMS
+(cd models && sha256sum -c SHA256SUMS)
 ```
 
 JAX is installed into its own directory so that its CUDA wheels do not replace
@@ -92,8 +92,9 @@ python scripts/start.py train --local --initialization models/teachers/Z.pt --la
 without starting anything. `--gpus 0,1` and `--cpus` pin resources; by default the
 launcher picks idle ones and holds a lease on them until the job exits.
 
-On one RTX 5090, `ppo.json` runs at about 230–260k environment steps per second
-including the learner.
+On one RTX 5090, `ppo.json` (711k 3-layer teacher, 32,768 envs) runs at about
+404k environment steps/s end-to-end including the Wave-2 JAX learner (~1.24M steps/s
+during rollout).
 
 ### Training from scratch
 
@@ -145,13 +146,11 @@ See `configs/training/live_rules_example.json` for the reward-rule format.
 ## Online distillation
 
 New distillation uses `value_weight=0.1` in `configs/training/distill.json`
-(user-selected default, 2026-11-08). Keep the existing student architecture;
-this changes only the teacher-value regression weight. Historical experiment
-profiles and frozen runs retain their recorded coefficients. See the
-[loss ablation results](reports/distillation-loss-20261108.md).
+with the existing student architecture; see the [technical report](TECHNICAL_REPORT.md)
+for the distillation architecture and loss studies.
 
 ```bash
-python scripts/start.py distill --local --distill-config configs/training/distill.json --hours 1
+python scripts/start.py distill --local --hours 1
 ```
 
 `distill.json` names the four teachers, the initial student

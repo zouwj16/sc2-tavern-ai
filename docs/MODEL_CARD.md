@@ -12,7 +12,7 @@ during development are not released.
 | `models/teachers/Z.pt` | Zerg-card teacher | 711,180 | 3 × 256 | 64 (63 IDs) | `ae90f681cbe4a6329a858a73917171b3dfe7fc4cd3fd263ced0a25b02296dc3b` |
 | `models/teachers/N.pt` | neutral-card teacher | 711,180 | 3 × 256 | 64 (63 IDs) | `e208f93aa1c2d128e853cd3995fcce78dee372c9b725a981c7bf92ef041cf88c` |
 
-`models/SHA256SUMS` lists the same digests (`sha256sum -c models/SHA256SUMS`).
+`models/SHA256SUMS` lists the same digests (`(cd models && sha256sum -c SHA256SUMS)`).
 
 ## What the models do
 

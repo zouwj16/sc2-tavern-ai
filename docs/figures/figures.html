@@ -2,21 +2,22 @@
 <html><head><meta charset="utf-8">
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; }
-:root { --ink:#17132e; --paper:#f7f4ec; --line:#d9d3c4; --purple:#5a3cf0; --lilac:#e6e1ff; --yellow:#ffd451; --pink:#ffd0dd; --mint:#d4f1e4; --grey:#6b6680; }
+:root { --ink:#17132e; --paper:#f7f4ec; --line:#d9d3c4; --purple:#5a3cf0; --lilac:#e6e1ff; --yellow:#ffd451; --pink:#ffd0dd; --mint:#d4f1e4; --grey:#6b6680; --blue:#2f6fe0; }
 body { font-family:'Noto Sans SC','Microsoft YaHei','Segoe UI',sans-serif; color:var(--ink); background:var(--paper); }
 .fig { position:relative; overflow:hidden; background:var(--paper); display:none; }
 .fig.on { display:block; }
 .title { position:absolute; left:56px; top:36px; font-size:34px; font-weight:900; letter-spacing:.5px; }
 .title small { font-size:20px; font-weight:600; color:var(--grey); margin-left:16px; }
 .box { position:absolute; background:#fff; border:3px solid var(--ink); border-radius:16px; box-shadow:5px 5px 0 var(--ink); padding:16px 20px; }
-.box h4 { font-size:22px; font-weight:900; margin-bottom:6px; }
-.box p { font-size:16px; line-height:1.5; color:#3d3852; }
+.box h4 { font-size:21px; font-weight:900; margin-bottom:6px; }
+.box p { font-size:15.5px; line-height:1.5; color:#3d3852; }
 .box .k { font-family:'Cascadia Mono','Consolas',monospace; font-size:14px; color:var(--purple); font-weight:700; }
 .tag { display:inline-block; font-size:13px; font-weight:800; padding:2px 8px; border-radius:6px; border:2px solid var(--ink); margin-bottom:8px; }
 .lane { position:absolute; border:2px dashed var(--line); border-radius:20px; }
 .lane span { position:absolute; left:18px; top:-14px; background:var(--paper); padding:0 8px; font-size:15px; font-weight:800; color:var(--grey); letter-spacing:1px; }
-.race { display:inline-flex; width:44px; height:44px; border-radius:12px; border:3px solid var(--ink); align-items:center; justify-content:center; font-weight:900; font-size:22px; margin-right:8px; background:var(--lilac); }
+.race { display:inline-flex; width:40px; height:40px; border-radius:10px; border:3px solid var(--ink); align-items:center; justify-content:center; font-weight:900; font-size:20px; margin-right:8px; background:var(--lilac); }
 .note { position:absolute; font-size:15px; color:var(--grey); line-height:1.5; }
+.num { font-family:'Bahnschrift','Segoe UI',sans-serif; font-weight:700; }
 svg.wires { position:absolute; left:0; top:0; }
 .n { position:absolute; background:#fff; border:2px solid var(--ink); border-radius:10px; font-size:15px; line-height:1.35; padding:8px 12px; }
 .n.op { background:var(--lilac); }
@@ -37,68 +38,80 @@ svg.wires { position:absolute; left:0; top:0; }
 .stats b { display:block; font-size:28px; color:var(--ink); font-family:'Bahnschrift','Segoe UI',sans-serif; }
 .chips span { display:inline-block; border:2px solid var(--ink); border-radius:8px; padding:2px 8px; margin:3px; font-size:14px; background:#fff; }
 .chips em { font-style:normal; color:var(--purple); font-weight:800; margin-left:4px; }
+.pill { display:inline-block; padding:2px 10px; border-radius:999px; border:2px solid var(--ink); font-size:13px; font-weight:800; }
+.loop-step { background:#fff; border:2.5px solid var(--ink); border-radius:12px; padding:11px 16px; margin-bottom:16px; position:relative; }
+.loop-step b { font-size:16.5px; display:block; margin-bottom:3px; }
+.loop-step span { font-size:14px; color:#4b4660; line-height:1.4; display:block; }
+.bar-row { margin-bottom:14px; }
+.bar-head { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:5px; }
+.bar-head .lbl { font-size:16px; font-weight:800; color:var(--ink); }
+.bar-head .val { font-size:19.5px; font-weight:800; font-family:'Bahnschrift','Segoe UI',sans-serif; color:var(--ink); }
+.bar-head .mul { font-size:13.5px; font-weight:800; color:var(--purple); margin-left:8px; }
+.bar-track { height:24px; background:#ede8db; border:2.5px solid var(--ink); border-radius:8px; overflow:hidden; }
+.bar-fill { height:100%; border-right:2px solid var(--ink); }
+.bar-sub { font-size:13px; color:var(--grey); margin-top:3px; }
 </style></head><body>
 
 <!-- 1. pipeline -->
-<section class="fig" id="pipeline" style="width:1600px;height:720px">
-  <div class="title" data-zh="训练流水线" data-en="Training pipeline"></div>
-  <div class="lane" style="left:40px;top:110px;width:500px;height:520px"><span data-zh="① GPU 环境 + 强化学习" data-en="① GPU ENVIRONMENT + RL"></span></div>
-  <div class="lane" style="left:580px;top:110px;width:480px;height:520px"><span data-zh="② 老师 → 学生" data-en="② TEACHERS → STUDENT"></span></div>
-  <div class="lane" style="left:1100px;top:110px;width:460px;height:520px"><span data-zh="③ 部署到地图" data-en="③ MAP DEPLOYMENT"></span></div>
+<section class="fig" id="pipeline" style="width:1600px;height:740px">
+  <div class="title" data-zh="训练与部署流水线" data-en="Training and deployment pipeline"></div>
+  <div class="lane" style="left:40px;top:106px;width:500px;height:540px"><span data-zh="① CUDA 环境 + JAX 强化学习" data-en="① CUDA ENVIRONMENT + JAX RL"></span></div>
+  <div class="lane" style="left:580px;top:106px;width:480px;height:540px"><span data-zh="② 多教师 → 在线蒸馏" data-en="② MULTI-TEACHER → DISTILLATION"></span></div>
+  <div class="lane" style="left:1100px;top:106px;width:460px;height:540px"><span data-zh="③ 地图部署与搜索" data-en="③ DEPLOYMENT &amp; SEARCH"></span></div>
 
-  <div class="box" style="left:70px;top:146px;width:440px;height:170px">
-    <div class="tag" style="background:var(--mint)">CUDA</div>
+  <div class="box" style="left:70px;top:142px;width:440px;height:178px">
+    <div class="tag" style="background:var(--mint)">CUDA · 2,832 LOC</div>
     <h4 data-zh="批量酒馆规则环境" data-en="Batched tavern rule environment"></h4>
-    <p data-zh="商店、升级、出售、英雄技能等全部规则写成 CUDA 内核；32,768 局并行，数据不离开显卡。" data-en="Shop, upgrades, selling and hero skills as CUDA kernels; 32,768 games in parallel, data stays on the GPU."></p>
+    <p data-zh="178 张卡、63 英雄、40 项升级全部写成 CUDA 内核；32,768 局并行，观测/掩码/奖励不离开显存。" data-en="178 cards, 63 heroes and 40 upgrades as CUDA kernels; 32,768 worlds in parallel, obs/masks/rewards stay in VRAM."></p>
   </div>
-  <div class="box" style="left:70px;top:350px;width:440px;height:130px">
-    <div class="tag" style="background:var(--lilac)">JAX</div>
-    <h4 data-zh="PPO 学习器" data-en="PPO learner"></h4>
-    <p data-zh="奖励 = 第 1–15 回合阵容战力（不模拟战斗）" data-en="Reward = board power over rounds 1–15 (no combat simulation)"></p>
+  <div class="box" style="left:70px;top:350px;width:440px;height:142px">
+    <div class="tag" style="background:var(--lilac)">JAX · BF16 + DLPack</div>
+    <h4 data-zh="同步 PPO 学习器" data-en="Synchronous PPO learner"></h4>
+    <p data-zh="奖励 = 第 1–16 回合阵容战力代理（含第 7–9 回合下限约束，不模拟战斗）。" data-en="Reward = round 1–16 board power proxy (with round 7–9 floors; no combat simulation)."></p>
   </div>
-  <div class="box" style="left:70px;top:512px;width:440px;height:90px">
-    <h4 style="font-size:18px" data-zh="Python 参考规则引擎" data-en="Python reference rule engine"></h4>
-    <p data-zh="与 CUDA 内核逐步对拍" data-en="Step-by-step parity checks against CUDA"></p>
-  </div>
-
-  <div class="box" style="left:610px;top:146px;width:420px;height:170px">
-    <h4 data-zh="四族老师" data-en="Four race teachers"></h4>
-    <div style="margin:8px 0"><span class="race">T</span><span class="race">P</span><span class="race">Z</span><span class="race">N</span></div>
-    <p data-zh="每个老师主攻一族卡牌，711,180 参数" data-en="One per card race, 711,180 parameters each"></p>
-  </div>
-  <div class="box" style="left:610px;top:350px;width:420px;height:110px">
-    <h4 data-zh="路由校准 + 在线蒸馏" data-en="Router calibration + online distillation"></h4>
-    <p data-zh="在 GPU 环境里边玩边蒸馏" data-en="Distilled on the fly inside the GPU environment"></p>
-  </div>
-  <div class="box" style="left:610px;top:494px;width:420px;height:108px;background:#fff8dc">
-    <h4 data-zh="学生模型" data-en="Student model"></h4>
-    <p data-zh="512,940 参数 · 一个模型覆盖 63 名英雄" data-en="512,940 parameters · one model for 63 heroes"></p>
+  <div class="box" style="left:70px;top:522px;width:440px;height:96px">
+    <h4 style="font-size:18px" data-zh="Python 参考规则引擎 (sc2shop/native)" data-en="Python reference engine (sc2shop/native)"></h4>
+    <p data-zh="逐卡、逐英雄、逐局与 CUDA 内核对拍" data-en="Card-, hero- and episode-level parity checks"></p>
   </div>
 
-  <div class="box" style="left:1130px;top:146px;width:400px;height:150px">
-    <h4 data-zh="定点化导出" data-en="Fixed-point export"></h4>
-    <p data-zh="权重写入地图 Mod，前向推理用星际 2 Galaxy 脚本实现" data-en="Weights written into the map mod; inference re-implemented in StarCraft II Galaxy script"></p>
+  <div class="box" style="left:610px;top:142px;width:420px;height:178px">
+    <h4 data-zh="双维度教师体系" data-en="Two-axis teacher roster"></h4>
+    <div style="margin:6px 0 8px"><span class="race">T</span><span class="race">P</span><span class="race">Z</span><span class="race">N</span><span class="pill" style="background:var(--yellow);vertical-align:middle" data-zh="+ 单英雄专项" data-en="+ Hero Specialists"></span></div>
+    <p data-zh="四族通用老师（各 711k 参数）防模式坍缩；机制特殊英雄单独训练专项老师。" data-en="4 race teachers (711k params each) prevent mode collapse; atypical heroes get dedicated specialists."></p>
   </div>
-  <div class="box" style="left:1130px;top:330px;width:400px;height:130px">
-    <h4 data-zh="游戏内本地运行" data-en="Runs locally in game"></h4>
-    <p data-zh="无需联网、无 API 调用" data-en="No network, no API calls"></p>
+  <div class="box" style="left:610px;top:350px;width:420px;height:136px">
+    <h4 data-zh="路由校准 + GPU 在线蒸馏" data-en="Router calibration + online distillation"></h4>
+    <p data-zh="价值缩放路由（第 8 回合锁定）+ 老师/学生纠错混合回放，在显存内边玩边蒸馏。" data-en="Value-scaled routing (locked at round 8) + mixed teacher/student replay on GPU."></p>
   </div>
-  <div class="box" style="left:1130px;top:494px;width:400px;height:108px">
-    <h4 data-zh="五档难度" data-en="Five difficulty levels"></h4>
-    <p data-zh="同一模型，低难度按概率选择次优动作" data-en="One model; lower levels sample near-best actions"></p>
+  <div class="box" style="left:610px;top:514px;width:420px;height:104px;background:#fff8dc">
+    <h4 data-zh="统一学生模型" data-en="Unified student policy"></h4>
+    <p data-zh="512,940 参数 · 单网络覆盖全部 63 名英雄，支持批量 GPU 随机 PUCT 搜索。" data-en="512,940 params · covers all 63 heroes; pairs with batched GPU stochastic PUCT search."></p>
   </div>
 
-  <svg class="wires" width="1600" height="720" fill="none" stroke="#17132e" stroke-width="3">
+  <div class="box" style="left:1130px;top:142px;width:400px;height:158px">
+    <h4 data-zh="Q12 定点化导出" data-en="Q12 fixed-point export"></h4>
+    <p data-zh="权重打包进独立数据 Mod，前向推理自动生成为星际 2 原生 Galaxy 脚本。" data-en="Weights packed into a data Mod; forward pass generated as native StarCraft II Galaxy script."></p>
+  </div>
+  <div class="box" style="left:1130px;top:330px;width:400px;height:132px">
+    <h4 data-zh="游戏内离线本地运行" data-en="Local in-game execution"></h4>
+    <p data-zh="无需联网、无外部进程、无 API 费用；按帧切分计算预算避免卡顿。" data-en="No network, no external process, no API cost; sliced per frame to prevent stutter."></p>
+  </div>
+  <div class="box" style="left:1130px;top:492px;width:400px;height:126px">
+    <h4 data-zh="同一模型 · 五档难度" data-en="One model · five difficulties"></h4>
+    <p data-zh="5 级纯 argmax；1–4 级仅在发展类动作上按概率采样次优解，卖牌/技能不降级。" data-en="Level 5 is argmax; levels 1–4 stochastically soften development moves only."></p>
+  </div>
+
+  <svg class="wires" width="1600" height="740" fill="none" stroke="#17132e" stroke-width="3">
     <defs><marker id="a1" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto"><path d="M0,1 L13,7 L0,13 z" fill="#17132e" stroke="none"/></marker></defs>
     <g marker-end="url(#a1)">
-      <path d="M260 322 V344"/><path d="M300 344 V322"/>
+      <path d="M260 324 V344"/><path d="M300 344 V324"/>
       <path d="M516 230 H604"/>
-      <path d="M820 322 V344"/><path d="M820 466 V488"/>
-      <path d="M1036 548 H1080 V222 H1124"/>
-      <path d="M1330 302 V324"/><path d="M1330 466 V488"/>
+      <path d="M820 324 V344"/><path d="M820 490 V508"/>
+      <path d="M1036 566 H1080 V222 H1124"/>
+      <path d="M1330 304 V324"/><path d="M1330 466 V486"/>
     </g>
   </svg>
-  <div class="note" style="left:56px;top:650px" data-zh="单张 RTX 5090：PPO 训练约 25 万环境步/秒（含学习器）" data-en="Single RTX 5090: ~250k environment steps/s during PPO, learner included"></div>
+  <div class="note" style="left:56px;top:672px;font-weight:700;color:var(--ink)" data-zh="单张 RTX 5090 实测（Wave-2 加速）：端到端 PPO 约 404k 环境步/秒（含学习器），纯采样约 1.24M 步/秒，2 小时完成 27 亿步" data-en="Single RTX 5090 (Wave-2): ~404k env steps/s end-to-end (learner included), ~1.24M steps/s rollout, 2.7B steps in 2 hours"></div>
 </section>
 
 <!-- 2. architecture -->
@@ -184,30 +197,303 @@ svg.wires { position:absolute; left:0; top:0; }
   </div>
 </section>
 
+<!-- 4. cuda_throughput -->
+<section class="fig" id="cuda_throughput" style="width:1600px;height:780px">
+  <div class="title" data-zh="CUDA 规则环境：端到端 PPO 吞吐跃迁" data-en="CUDA rule environment: end-to-end PPO throughput"></div>
+  <div class="note" style="left:56px;top:84px;font-size:16.5px" data-zh="单张 RTX 5090 实测（含完整采样 + 策略推理 + PPO 优化器更新，非仅环境空跑）" data-en="Single RTX 5090 measured (full rollout + policy inference + PPO optimizer updates, not env-only)"></div>
+
+  <div class="box" style="left:56px;top:130px;width:930px;height:532px;padding:20px 26px">
+    <h4 style="margin-bottom:14px" data-zh="端到端 PPO 训练吞吐对比（环境步 / 秒）" data-en="End-to-end PPO throughput (environment steps / second)"></h4>
+
+    <div class="bar-row">
+      <div class="bar-head">
+        <span class="lbl" data-zh="① 原 Python CPU 环境 + PyTorch（512 环境）" data-en="① Legacy Python CPU Env + PyTorch (512 envs)"></span>
+        <span><span class="val">3,848</span><span class="mul">1.0×</span></span>
+      </div>
+      <div class="bar-track"><div class="bar-fill" style="width:1.4%;background:#ff8fb1"></div></div>
+      <div class="bar-sub" data-zh="历史 Z 老师基线（100 次更新实测）；CPU 采样与序列化占 60.2%" data-en="Historical Z baseline (100 updates); CPU env &amp; packing took 60.2%"></div>
+    </div>
+
+    <div class="bar-row">
+      <div class="bar-head">
+        <span class="lbl" data-zh="② CUDA 环境 + JAX PPO 初版（32,768 环境）" data-en="② CUDA Env + JAX PPO Baseline (32,768 envs)"></span>
+        <span><span class="val">200,780</span><span class="mul">52.2×</span></span>
+      </div>
+      <div class="bar-track"><div class="bar-fill" style="width:49.7%;background:#b8a8ff"></div></div>
+      <div class="bar-sub" data-zh="2 小时完整流程实测（711k 老师模型，含评估与存档）" data-en="2-hour end-to-end run (711k teacher, incl. eval &amp; checkpoints)"></div>
+    </div>
+
+    <div class="bar-row">
+      <div class="bar-head">
+        <span class="lbl" data-zh="③ 融合注意力 + 流式微批梯度 + 零开销跳过" data-en="③ Fused Attention + Streaming Microbatch Grad"></span>
+        <span><span class="val">278,296</span><span class="mul">72.3×</span></span>
+      </div>
+      <div class="bar-track"><div class="bar-fill" style="width:68.9%;background:#8468ff"></div></div>
+      <div class="bar-sub" data-zh="2 小时完整流程实测（20.1 亿步，相对初版 +38.6%）" data-en="2-hour end-to-end run (2.01B steps, +38.6% over baseline)"></div>
+    </div>
+
+    <div class="bar-row" style="margin-bottom:14px">
+      <div class="bar-head">
+        <span class="lbl" data-zh="④ Wave-2：BF16 残差流 + Recompute-P 注意力 + XLA 调优" data-en="④ Wave-2: BF16 Residual Stream + Recompute-P + XLA Autotune"></span>
+        <span><span class="val" style="color:var(--purple)">403,949</span><span class="mul" style="background:var(--yellow);padding:1px 8px;border-radius:6px;border:2px solid var(--ink);color:var(--ink)">105.0×</span></span>
+      </div>
+      <div class="bar-track"><div class="bar-fill" style="width:100%;background:var(--purple)"></div></div>
+      <div class="bar-sub" data-zh="2 小时跑完 27.0 亿步（711k 老师）；纯采样吞吐达 1,237,609 步/秒，1.52M 大模型仍达 343k 步/秒" data-en="2.70B steps in 2h (711k teacher); pure rollout reaches 1.24M steps/s; 1.52M model runs at 343k steps/s"></div>
+    </div>
+
+    <div style="margin-top:16px;padding:12px 16px;background:#fff8dc;border:2px solid var(--ink);border-radius:10px;font-size:14.5px;line-height:1.5">
+      <b data-zh="核心结论：" data-en="Takeaway: "></b>
+      <span data-zh="复杂卡牌/酒馆规则并非只能跑在 CPU 上。按“局内串行、局间并行”组织 CUDA 内核，把 32,768 个世界、观测与 PPO 缓冲区全部留在显存，彻底消灭跨设备往返，单卡即可支撑数十亿步级实验迭代。" data-en="Complex card/auto-battler rules do not have to live on CPU. World-parallel CUDA kernels keep 32,768 worlds, observations, and PPO buffers inside VRAM, eliminating host round-trips for billion-step single-GPU iteration."></span>
+    </div>
+  </div>
+
+  <div class="box" style="left:1020px;top:130px;width:524px;height:532px;background:#faf8f2;padding:22px 24px">
+    <h4 style="margin-bottom:14px" data-zh="零拷贝 GPU 训练闭环设计" data-en="Zero-copy GPU closed loop"></h4>
+    <div class="loop-step">
+      <b data-zh="1. CUDA 规则引擎（31 文件 · 2,832 行）" data-en="1. CUDA Rule Engine (31 files · 2,832 LOC)"></b>
+      <span data-zh="显式 DFS 事件栈保留精确嵌套回调顺序；64 字节 Philox RNG；按模板计数做 warp 前缀和抽牌。" data-en="Explicit DFS event stack preserves exact nested callbacks; 64B Philox RNG; count-based warp prefix-sum draws."></span>
+    </div>
+    <div class="loop-step" style="background:var(--mint)">
+      <b data-zh="2. 显存就地写出观测、掩码与奖励" data-en="2. In-place Obs, Action Mask &amp; Rewards"></b>
+      <span data-zh="无 Python 对象、无 pickle、无 CPU 长度排序；直接经 DLPack 零拷贝移交 JAX。" data-en="No Python objects, pickle, or CPU length sorting; handed to JAX zero-copy via DLPack."></span>
+    </div>
+    <div class="loop-step" style="background:var(--lilac)">
+      <b data-zh="3. JAX BF16 推理与流式 PPO 更新" data-en="3. JAX BF16 Rollout &amp; Streaming PPO"></b>
+      <span data-zh="分块预测 (2048) + 融合短序列注意力 + 设备端 GAE，梯度在微批间流式累加。" data-en="Chunked predict (2048) + fused 32-token attention + on-device GAE with streaming microbatch grads."></span>
+    </div>
+    <div class="loop-step" style="margin-bottom:0;background:#fff8dc">
+      <b data-zh="4. Python 参考引擎离线对拍" data-en="4. Offline Parity vs Python Reference"></b>
+      <span data-zh="热路径零防御检查；正确性由逐卡/逐英雄/逐局对拍测试保证。" data-en="Zero defensive checks on the hot path; correctness enforced via per-card/hero/episode parity tests."></span>
+    </div>
+  </div>
+
+  <div class="stats">
+    <div><b>31 / 2,832</b><span data-zh="CUDA 源码文件 / 行数" data-en="CUDA files / lines of code"></span></div>
+    <div><b>32,768</b><span data-zh="单卡并行对局数" data-en="parallel worlds / GPU"></span></div>
+    <div><b>1.24M / s</b><span data-zh="纯采样吞吐（含策略前向）" data-en="rollout steps/s (incl. policy)"></span></div>
+    <div><b>404k / s</b><span data-zh="端到端 PPO 吞吐（含学习器）" data-en="end-to-end PPO steps/s"></span></div>
+    <div><b>105×</b><span data-zh="相对旧 Python CPU 端到端提速" data-en="speedup vs legacy Python CPU"></span></div>
+  </div>
+</section>
+
+<!-- 5. multi_teacher_distill -->
+<section class="fig" id="multi_teacher_distill" style="width:1600px;height:780px">
+  <div class="title" data-zh="多教师训练与在线蒸馏：结构消融实测" data-en="Multi-teacher training &amp; online distillation study"></div>
+  <div class="note" style="left:56px;top:84px;font-size:16.5px" data-zh="左：英雄专项与种族分科的理论差异；右：固定 1 小时预算下 4 种学生结构的 3 种子独立确认结果（共 24 次训练）" data-en="Left: hero specialists vs race teachers; Right: 3-seed confirmation of 4 student architectures under a fixed 1-hour budget (24 runs)"></div>
+
+  <div class="box" style="left:56px;top:130px;width:670px;height:530px;padding:22px 24px">
+    <h4 style="margin-bottom:14px" data-zh="为什么拆成两类教师？" data-en="Why two axes of teachers?"></h4>
+
+    <div style="background:var(--mint);border:2.5px solid var(--ink);border-radius:12px;padding:14px 16px;margin-bottom:14px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+        <b style="font-size:17px" data-zh="维度 A：单英雄专项教师" data-en="Axis A: Hero Specialist Teachers"></b>
+        <span class="pill" style="background:#fff" data-zh="理论上对最优性无损" data-en="Theoretically lossless"></span>
+      </div>
+      <p style="font-size:14.5px;line-height:1.5;color:#27233b" data-zh="开局英雄即固定、对局间互斥。联合训练中，机制特殊的英雄（凯瑞甘、感染虫、斯旺、进化腔、母舰核心等）常收敛到平庸解；单独训练可显著突破上限，再蒸馏回统一模型。" data-en="Heroes are fixed at round 0 and mutually exclusive. In joint RL, atypical heroes (Kerrigan, Infestor, Swann, etc.) stall at mediocre equilibria; specialist PPO breaks through before merging back."></p>
+    </div>
+
+    <div style="background:#fff8dc;border:2.5px solid var(--ink);border-radius:12px;padding:14px 16px;margin-bottom:14px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+        <b style="font-size:17px" data-zh="维度 B：四种族教师（T / P / Z / N）" data-en="Axis B: Four Race Teachers (T / P / Z / N)"></b>
+        <span class="pill" style="background:var(--pink)" data-zh="防坍缩的次优折中" data-en="Anti-collapse compromise"></span>
+      </div>
+      <p style="font-size:14.5px;line-height:1.5;color:#27233b" data-zh="跨种族转型本身可产生更优解，因此按种族分训理论上是次优路径；但无约束 RL 极易模式坍缩到单一种族，除非引入 KL 等强约束。通过价值缩放路由器（第 8 回合锁定）在蒸馏时恢复多种族多样性。" data-en="Splitting by card race is theoretically suboptimal vs unconstrained multi-race play, yet unconstrained RL collapses to one race without strong KL constraints. Value routing (locked at round 8) restores race diversity."></p>
+    </div>
+
+    <div style="background:var(--lilac);border:2.5px solid var(--ink);border-radius:12px;padding:12px 16px">
+      <b style="font-size:16px" data-zh="GPU 在线稀疏路由蒸馏" data-en="Sparse-Routed Online GPU Distillation"></b>
+      <p style="font-size:14px;line-height:1.45;margin-top:4px;color:#27233b" data-zh="60% 老师轨迹 + 40% 学生自采纠错轨迹（环形 FIFO 回放）；专项样本 4× 加权、硬标签权重 0.75（普通行 0.25），价值损失权重 0.1。" data-en="60% routed-teacher + 40% student-correction rollouts (ring FIFO); 4× specialist sampling, 0.75 hard-target weight for specialists (0.25 base), value weight 0.1."></p>
+    </div>
+  </div>
+
+  <div class="box" style="left:756px;top:130px;width:788px;height:530px;padding:20px 24px">
+    <h4 style="margin-bottom:4px" data-zh="固定 1 小时蒸馏预算：学生结构保留率对照" data-en="Fixed 1-hour distillation budget: architecture retention"></h4>
+    <div style="font-size:13.5px;color:var(--grey);margin-bottom:6px" data-zh="4 通用 + 8 专项固定老师组合 · 3 个新训练种子均值 · 保留率 = 学生 objective / 混合老师 objective" data-en="Fixed 4 base + 8 specialist teachers · mean of 3 fresh seeds · retention = student / teacher mixture"></div>
+    <svg id="distill-chart" width="740" height="350"></svg>
+    <div style="font-size:13.5px;line-height:1.45;color:#3d3852;background:#f7f4ec;border:2px solid var(--ink);border-radius:10px;padding:8px 14px;margin-top:6px">
+      <b data-zh="结论：" data-en="Finding: "></b>
+      <span data-zh="直接加深层数（2→4 层）收益最稳定：8 专项保留率 96.48%→97.45%（+0.97 pp，95% CI 显著 > 0），优于 FiLM 与扩宽 FFN；但推理耗时增 45%，需与地图算力预算权衡。" data-en="Adding depth (2→4 layers) wins cleanly: 8-specialist retention rises 96.48%→97.45% (+0.97 pp, 95% CI > 0), beating FiLM and wider FFN, at +45% batch inference latency."></span>
+    </div>
+  </div>
+
+  <div class="stats">
+    <div><b>4 + 12</b><span data-zh="种族教师 + 私有专项池" data-en="race teachers + specialist roster"></span></div>
+    <div><b>30.8 / 30.8 / 30.8 / 7.5%</b><span data-zh="T / P / Z / N 路由目标份额" data-en="T / P / Z / N target router shares"></span></div>
+    <div><b>99.05%</b><span data-zh="4 层全英雄蒸馏保留率" data-en="4L all-hero retention (1h)"></span></div>
+    <div><b>97.45%</b><span data-zh="4 层八专项蒸馏保留率" data-en="4L 8-specialist retention (1h)"></span></div>
+  </div>
+</section>
+
+<!-- 6. mcts_tradeoff -->
+<section class="fig" id="mcts_tradeoff" style="width:1600px;height:760px">
+  <div class="title" data-zh="GPU 批量随机 PUCT（MCTS）：质量与延迟实测" data-en="GPU batched stochastic PUCT (MCTS): quality vs latency"></div>
+  <div class="note" style="left:56px;top:84px;font-size:16.5px" data-zh="固定 Z 策略，6,144 局配对评测（48 英雄 × 128 局，永久评分，净 J 含低战力惩罚），误差线为 95% 配对 bootstrap 区间" data-en="Fixed Z policy, 6,144 paired games (48 heroes × 128, permanent scoring, net J), error bars show 95% paired bootstrap CI"></div>
+
+  <div class="box" style="left:56px;top:130px;width:1010px;height:500px;padding:18px 20px">
+    <svg id="mcts-chart" width="965" height="456"></svg>
+  </div>
+
+  <div class="box" style="left:1094px;top:130px;width:450px;height:190px;background:#fff8dc">
+    <h4 data-zh="实事求是的结论" data-en="Honest takeaway"></h4>
+    <p data-zh="搜索有效，但收益是 <b>+2.2%～+3.2%</b> 的稳定增益，并非数量级跃迁。在强策略先验下，较低探索系数（c=0.5）优于 c=1.5；独立新种子 6,144 局复核 4×32 c=0.5 为 <b>+2.23%</b>。" data-en="Search helps reliably by <b>+2.2% to +3.2%</b>—not an order-of-magnitude leap. With strong priors, c=0.5 beats c=1.5; independent-seed confirmation for 4×32 c=0.5 is <b>+2.23%</b>."></p>
+  </div>
+
+  <div class="box" style="left:1094px;top:340px;width:450px;height:142px">
+    <h4 data-zh="推荐档位与耗时分解" data-en="Operating points &amp; profile"></h4>
+    <p data-zh="<b>低延迟</b>：8 步续演 13.2 ms (+1.95%)<br><b>平衡 MCTS</b>：4×32 c=0.5，36.7 ms (+2.33%)<br><b>4×64 占比</b>：网络 57.2% · CUDA 环境 27.3%" data-en="<b>Low latency</b>: 8-step rollout 13.2 ms (+1.95%)<br><b>Balanced MCTS</b>: 4×32 c=0.5, 36.7 ms (+2.33%)<br><b>4×64 split</b>: Net 57.2% · CUDA env 27.3%"></p>
+  </div>
+
+  <div class="box" style="left:1094px;top:502px;width:450px;height:128px;background:var(--lilac)">
+    <h4 data-zh="全显存树与离线并发" data-en="VRAM-resident batching"></h4>
+    <p data-zh="真实状态零修改，假想世界独立 Philox 随机流。1,536 并发跑 6,144 局平衡档仅需 <b>349.6 秒</b>（树状态 6.85 GiB）。" data-en="Real worlds untouched; independent Philox RNG for chance rollouts. 1,536-batch finishes 6,144 games in <b>349.6 s</b> (6.85 GiB tree VRAM)."></p>
+  </div>
+
+  <div class="stats">
+    <div><b>0.93 ms</b><span data-zh="纯前向单决策中位延迟" data-en="argmax forward median latency"></span></div>
+    <div><b>+1.95%</b><span data-zh="8 步策略续演 (13.2 ms)" data-en="8-step policy rollout (13.2 ms)"></span></div>
+    <div><b>+2.33% / +2.23%</b><span data-zh="PUCT 4×32 c=0.5 主测 / 复核" data-en="PUCT 4×32 c=0.5 main / confirm"></span></div>
+    <div><b>+3.04%</b><span data-zh="PUCT 4×64 c=0.5 (72.7 ms)" data-en="PUCT 4×64 c=0.5 (72.7 ms)"></span></div>
+  </div>
+</section>
+
 <script>
 const q = new URLSearchParams(location.search), lang = q.get('lang') || 'zh';
-document.getElementById(q.get('f') || 'pipeline').classList.add('on');
+const figId = q.get('f') || 'pipeline';
+document.getElementById(figId).classList.add('on');
 document.querySelectorAll('[data-zh]').forEach(e => e.innerHTML = e.dataset[lang]);
 document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
-// Released student, configs/deployment/difficulty_settings.json, seed 20261029.
-const rows = [[1, 84526, 475], [2, 106135, 482], [3, 127583, 495], [4, 145251, 498], [5, 166173, 529]];
-const svg = document.getElementById('chart'), NS = 'http://www.w3.org/2000/svg';
-const W = 1000, H = 520, L = 110, B = 460, T = 30, max = 180000;
-const y = v => B - (B - T) * v / max;
-const add = (tag, attrs, text) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; svg.appendChild(e); return e; };
-for (let v = 0; v <= max; v += 30000) {
-  add('line', { x1: L, x2: W - 20, y1: y(v), y2: y(v), stroke: v ? '#e3ded1' : '#17132e', 'stroke-width': v ? 1 : 2 });
-  add('text', { x: L - 14, y: y(v) + 6, 'text-anchor': 'end', 'font-size': 16, fill: '#6b6680' }, v ? (v / 1000) + 'k' : '0');
+const NS = 'http://www.w3.org/2000/svg';
+const el = (parent, tag, attrs, text) => {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text != null) e.textContent = text;
+  parent.appendChild(e);
+  return e;
+};
+
+// Chart 1: Difficulty levels
+{
+  const rows = [[1, 84526, 475], [2, 106135, 482], [3, 127583, 495], [4, 145251, 498], [5, 166173, 529]];
+  const svg = document.getElementById('chart');
+  const W = 1000, H = 520, L = 110, B = 460, T = 30, max = 180000;
+  const y = v => B - (B - T) * v / max;
+  for (let v = 0; v <= max; v += 30000) {
+    el(svg, 'line', { x1: L, x2: W - 20, y1: y(v), y2: y(v), stroke: v ? '#e3ded1' : '#17132e', 'stroke-width': v ? 1 : 2 });
+    el(svg, 'text', { x: L - 14, y: y(v) + 6, 'text-anchor': 'end', 'font-size': 16, fill: '#6b6680' }, v ? (v / 1000) + 'k' : '0');
+  }
+  const ramp = ['#cfc6ff', '#ab9bff', '#8a70ff', '#6a4cf6', '#4a2bd6'];
+  const bw = 110, gap = (W - 20 - L - 5 * bw) / 5;
+  rows.forEach(([lvl, p, se], i) => {
+    const x = L + gap / 2 + i * (bw + gap);
+    el(svg, 'path', { d: `M${x},${B} V${y(p) + 4} q0,-4 4,-4 H${x + bw - 4} q4,0 4,4 V${B} Z`, fill: ramp[i] });
+    el(svg, 'line', { x1: x + bw / 2, x2: x + bw / 2, y1: y(p + 2 * se), y2: y(p - 2 * se), stroke: '#17132e', 'stroke-width': 2 });
+    el(svg, 'text', { x: x + bw / 2, y: y(p) - 14, 'text-anchor': 'middle', 'font-size': 22, 'font-weight': 800, fill: '#17132e' }, (100 * p / rows[4][1]).toFixed(1) + '%');
+    el(svg, 'text', { x: x + bw / 2, y: B + 30, 'text-anchor': 'middle', 'font-size': 18, 'font-weight': 700, fill: '#17132e' }, (lang === 'zh' ? lvl + ' 级' : 'Level ' + lvl));
+    el(svg, 'text', { x: x + bw / 2, y: B + 52, 'text-anchor': 'middle', 'font-size': 15, fill: '#6b6680' }, (p / 1000).toFixed(1) + 'k');
+  });
 }
-const ramp = ['#cfc6ff', '#ab9bff', '#8a70ff', '#6a4cf6', '#4a2bd6'];
-const bw = 110, gap = (W - 20 - L - 5 * bw) / 5;
-rows.forEach(([lvl, p, se], i) => {
-  const x = L + gap / 2 + i * (bw + gap);
-  add('path', { d: `M${x},${B} V${y(p) + 4} q0,-4 4,-4 H${x + bw - 4} q4,0 4,4 V${B} Z`, fill: ramp[i] });
-  add('line', { x1: x + bw / 2, x2: x + bw / 2, y1: y(p + 2 * se), y2: y(p - 2 * se), stroke: '#17132e', 'stroke-width': 2 });
-  add('text', { x: x + bw / 2, y: y(p) - 14, 'text-anchor': 'middle', 'font-size': 22, 'font-weight': 800, fill: '#17132e' }, (100 * p / rows[4][1]).toFixed(1) + '%');
-  add('text', { x: x + bw / 2, y: B + 30, 'text-anchor': 'middle', 'font-size': 18, 'font-weight': 700, fill: '#17132e' }, (lang === 'zh' ? lvl + ' 级' : 'Level ' + lvl));
-  add('text', { x: x + bw / 2, y: B + 52, 'text-anchor': 'middle', 'font-size': 15, fill: '#6b6680' }, (p / 1000).toFixed(1) + 'k');
-});
+
+// Chart 2: Distillation architecture retention (3-seed confirmation)
+{
+  const svg = document.getElementById('distill-chart');
+  const groups = [
+    { name: lang === 'zh' ? '2 层基线\n(513k)' : '2L Base\n(513k)', spec: 96.48, all: 98.57 },
+    { name: lang === 'zh' ? '2 层+FiLM\n(547k)' : '2L+FiLM\n(547k)', spec: 96.75, all: 98.70 },
+    { name: lang === 'zh' ? '3 层加深\n(613k)' : '3L Deeper\n(613k)', spec: 97.11, all: 98.90 },
+    { name: lang === 'zh' ? '4 层加深\n(712k)' : '4L Deeper\n(712k)', spec: 97.45, all: 99.05 },
+  ];
+  const W = 740, H = 350, L = 74, R = 20, T = 40, B = 292;
+  const ymin = 95.0, ymax = 100.0;
+  const y = v => B - (B - T) * (v - ymin) / (ymax - ymin);
+  // Legend
+  el(svg, 'rect', { x: L, y: 10, width: 16, height: 16, rx: 4, fill: '#5a3cf0', stroke: '#17132e', 'stroke-width': 1.5 });
+  el(svg, 'text', { x: L + 24, y: 24, 'font-size': 15, 'font-weight': 800, fill: '#17132e' }, lang === 'zh' ? '8 专项保留率 (4,032 局)' : '8-Specialist Retention (4,032g)');
+  el(svg, 'rect', { x: L + 290, y: 10, width: 16, height: 16, rx: 4, fill: '#ffd451', stroke: '#17132e', 'stroke-width': 1.5 });
+  el(svg, 'text', { x: L + 314, y: 24, 'font-size': 15, 'font-weight': 800, fill: '#17132e' }, lang === 'zh' ? '全 63 英雄保留率 (4,032 局)' : 'All-63-Hero Retention (4,032g)');
+
+  for (let v = 95; v <= 100; v += 1) {
+    el(svg, 'line', { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: v === 95 ? '#17132e' : '#e3ded1', 'stroke-width': v === 95 ? 2 : 1 });
+    el(svg, 'text', { x: L - 10, y: y(v) + 5, 'text-anchor': 'end', 'font-size': 14, fill: '#6b6680' }, v + '%');
+  }
+  const slotW = (W - R - L) / groups.length;
+  const bw = 52;
+  groups.forEach((g, i) => {
+    const cx = L + slotW * (i + 0.5);
+    const x1 = cx - bw - 4, x2 = cx + 4;
+    el(svg, 'rect', { x: x1, y: y(g.spec), width: bw, height: B - y(g.spec), rx: 5, fill: '#5a3cf0', stroke: '#17132e', 'stroke-width': 2 });
+    el(svg, 'text', { x: x1 + bw / 2, y: y(g.spec) - 8, 'text-anchor': 'middle', 'font-size': 14.5, 'font-weight': 800, fill: '#5a3cf0' }, g.spec.toFixed(2) + '%');
+    el(svg, 'rect', { x: x2, y: y(g.all), width: bw, height: B - y(g.all), rx: 5, fill: '#ffd451', stroke: '#17132e', 'stroke-width': 2 });
+    el(svg, 'text', { x: x2 + bw / 2, y: y(g.all) - 8, 'text-anchor': 'middle', 'font-size': 14.5, 'font-weight': 800, fill: '#17132e' }, g.all.toFixed(2) + '%');
+    const lines = g.name.split('\n');
+    el(svg, 'text', { x: cx, y: B + 24, 'text-anchor': 'middle', 'font-size': 15.5, 'font-weight': 800, fill: '#17132e' }, lines[0]);
+    el(svg, 'text', { x: cx, y: B + 44, 'text-anchor': 'middle', 'font-size': 13.5, fill: '#6b6680' }, lines[1]);
+  });
+}
+
+// Chart 3: MCTS quality vs log latency
+{
+  const svg = document.getElementById('mcts-chart');
+  const pts = [
+    { ms: 0.93, gain: 0.00, lo: 0.00, hi: 0.00, lbl: lang === 'zh' ? '纯前向 (0.93ms)' : 'Argmax (0.93ms)', kind: 'base', dx: 12, dy: -10 },
+    { ms: 2.81, gain: 0.56, lo: 0.12, hi: 1.00, lbl: lang === 'zh' ? '1 步搜索' : '1-Step', kind: 'roll', dx: 12, dy: 4 },
+    { ms: 13.17, gain: 1.95, lo: 1.43, hi: 2.45, lbl: lang === 'zh' ? '8 步续演 (13.2ms)' : '8-Step Rollout (13.2ms)', kind: 'roll', dx: -14, dy: -16, anchor: 'end' },
+    { ms: 18.84, gain: 1.15, lo: 0.76, hi: 1.55, lbl: 'PUCT 4×16 c=1.5', kind: 'c15', dx: 12, dy: 14 },
+    { ms: 36.72, gain: 2.33, lo: 1.84, hi: 2.84, lbl: lang === 'zh' ? 'PUCT 4×32 c=0.5 ★' : 'PUCT 4×32 c=0.5 ★', kind: 'c05', dx: -14, dy: -16, anchor: 'end' },
+    { ms: 72.18, gain: 2.53, lo: 2.08, hi: 3.00, lbl: '4×64 c=1.5', kind: 'c15', dx: 0, dy: 56, anchor: 'middle' },
+    { ms: 72.69, gain: 3.04, lo: 2.54, hi: 3.55, lbl: 'PUCT 4×64 c=0.5 ★', kind: 'c05', dx: -14, dy: -16, anchor: 'end' },
+    { ms: 142.73, gain: 2.80, lo: 2.32, hi: 3.28, lbl: '4×128 c=1.5', kind: 'c15', dx: 10, dy: 18 },
+    { ms: 283.09, gain: 3.23, lo: 2.74, hi: 3.73, lbl: '4×256 c=1.5', kind: 'c15', dx: -12, dy: -18, anchor: 'end' },
+  ];
+  const W = 965, H = 456, L = 82, R = 36, T = 44, B = 396;
+  const xMin = Math.log10(0.7), xMax = Math.log10(420);
+  const yMin = -0.2, yMax = 4.0;
+  const px = ms => L + (W - R - L) * (Math.log10(ms) - xMin) / (xMax - xMin);
+  const py = g => B - (B - T) * (g - yMin) / (yMax - yMin);
+
+  // Legend
+  const leg = [
+    { c: '#5a3cf0', t: lang === 'zh' ? 'PUCT (c=0.5)' : 'PUCT (c=0.5)' },
+    { c: '#9b8ce8', t: lang === 'zh' ? 'PUCT (c=1.5)' : 'PUCT (c=1.5)' },
+    { c: '#ffcd3c', t: lang === 'zh' ? '策略续演 (非 MCTS)' : 'Policy Rollout' },
+    { c: '#17132e', t: lang === 'zh' ? '纯前向基线' : 'Argmax Forward' },
+  ];
+  leg.forEach((item, i) => {
+    const lx = L + i * 210;
+    el(svg, 'circle', { cx: lx + 7, cy: 18, r: 7, fill: item.c, stroke: '#17132e', 'stroke-width': 2 });
+    el(svg, 'text', { x: lx + 20, y: 23, 'font-size': 14.5, 'font-weight': 800, fill: '#17132e' }, item.t);
+  });
+
+  // Grid Y
+  for (let g = 0; g <= 4; g += 1) {
+    el(svg, 'line', { x1: L, x2: W - R, y1: py(g), y2: py(g), stroke: g === 0 ? '#17132e' : '#e3ded1', 'stroke-width': g === 0 ? 2 : 1 });
+    el(svg, 'text', { x: L - 12, y: py(g) + 5, 'text-anchor': 'end', 'font-size': 14.5, fill: '#6b6680' }, '+' + g + '%');
+  }
+  // Grid X (log)
+  [1, 3, 10, 30, 100, 300].forEach(ms => {
+    const x = px(ms);
+    el(svg, 'line', { x1: x, x2: x, y1: T, y2: B, stroke: '#ece7da', 'stroke-width': 1 });
+    el(svg, 'text', { x, y: B + 22, 'text-anchor': 'middle', 'font-size': 14.5, fill: '#6b6680' }, ms + ' ms');
+  });
+  el(svg, 'line', { x1: L, x2: L, y1: T, y2: B, stroke: '#17132e', 'stroke-width': 2 });
+  el(svg, 'line', { x1: L, x2: W - R, y1: B, y2: B, stroke: '#17132e', 'stroke-width': 2 });
+  el(svg, 'text', { x: (L + W - R) / 2, y: B + 48, 'text-anchor': 'middle', 'font-size': 15.5, 'font-weight': 800, fill: '#17132e' }, lang === 'zh' ? '单局复杂决策中位延迟（对数坐标，ms）' : 'Single-decision median latency on complex states (log scale, ms)');
+  el(svg, 'text', { x: 22, y: (T + B) / 2, 'text-anchor': 'middle', 'font-size': 15.5, 'font-weight': 800, fill: '#17132e', transform: `rotate(-90 22 ${(T + B) / 2})` }, lang === 'zh' ? '相对纯前向净 J 提升' : 'Net J gain vs forward');
+
+  // Pareto dashed curve connecting key frontier points
+  const frontier = [pts[0], pts[2], pts[4], pts[6], pts[8]];
+  el(svg, 'path', { d: 'M' + frontier.map(p => `${px(p.ms).toFixed(1)},${py(p.gain).toFixed(1)}`).join(' L'), fill: 'none', stroke: '#5a3cf0', 'stroke-width': 2.5, 'stroke-dasharray': '7 5', opacity: 0.65 });
+
+  const colors = { base: '#17132e', roll: '#ffcd3c', c15: '#9b8ce8', c05: '#5a3cf0' };
+  pts.forEach(p => {
+    const x = px(p.ms), y = py(p.gain);
+    if (p.hi > p.lo) {
+      el(svg, 'line', { x1: x, x2: x, y1: py(p.lo), y2: py(p.hi), stroke: '#17132e', 'stroke-width': 2, opacity: 0.75 });
+      el(svg, 'line', { x1: x - 5, x2: x + 5, y1: py(p.lo), y2: py(p.lo), stroke: '#17132e', 'stroke-width': 2, opacity: 0.75 });
+      el(svg, 'line', { x1: x - 5, x2: x + 5, y1: py(p.hi), y2: py(p.hi), stroke: '#17132e', 'stroke-width': 2, opacity: 0.75 });
+    }
+    el(svg, 'circle', { cx: x, cy: y, r: p.kind === 'c05' ? 9 : 7.5, fill: colors[p.kind], stroke: '#17132e', 'stroke-width': 2.5 });
+    el(svg, 'text', { x: x + p.dx, y: y + p.dy, 'text-anchor': p.anchor || 'start', 'font-size': 14, 'font-weight': p.kind === 'c05' || p.ms === 13.17 ? 900 : 700, fill: '#17132e' }, p.lbl);
+  });
+}
 </script>
 </body></html>

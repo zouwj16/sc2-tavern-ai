@@ -42,7 +42,7 @@ void N4Linear (int source,int destination,int rows,int inputs,int outputs,int we
     g['n5_counts'][0][1]=3
     g['n5_mask'][53]=True  # kind 0 and all-zero row remains a legal menu token
     vm.call('N5Encode')
-    assert g['n5_features'][0]==pytest.approx(math.log1p(min(round_number,15))/5)
+    assert g['n5_features'][0]==pytest.approx(math.log1p(round_number)/5)
     assert cached_rounds[0]==g['n5_features'][0]
     assert not g['n4_failed']
     assert g['n4_count']==4

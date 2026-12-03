@@ -8,7 +8,7 @@ def main():
     for k in ('root','checkpoint','output'):p.add_argument('--'+k,type=Path,required=True)
     p.add_argument('--count',type=int,default=10000);p.add_argument('--batch',type=int,default=1008)
     p.add_argument('--seed',type=int,default=20261109118)
-    p.add_argument('--profile',default='configs/training/ppo_protoss_scenario_pilot.json')
+    p.add_argument('--profile',default='configs/training/ppo.json')
     a=p.parse_args()
     from sc2shop.launching.resources import inspect_host,choose,reserve
     plan=choose(inspect_host(lock_root=a.root),'train')

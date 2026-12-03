@@ -26,7 +26,7 @@ def test_initial_rules_and_temporary_expiry():
 
 
 def test_controls_poll_only_when_due_and_restore(tmp_path):
-    applied=[];trainer=SimpleNamespace(updates=0,env=SimpleNamespace(apply_rules=lambda p,old:applied.append(copy.deepcopy(p))))
+    applied=[];trainer=SimpleNamespace(updates=0,env=SimpleNamespace(banned_card_sales=(),apply_rules=lambda p,old:applied.append(copy.deepcopy(p))))
     with patch.object(LiveControl,'apply_parameters'):
         control=LiveControl(tmp_path,profile(),trainer)
         with patch.object(type(control.rule_path),'stat',side_effect=AssertionError('hot-path filesystem access')):

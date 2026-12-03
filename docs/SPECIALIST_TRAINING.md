@@ -1,6 +1,6 @@
 # 专项模型标准训练流程
 
-2026-11-06 用户确定：以「感染虫 · 强化学习 · 分层熵0.04 · 11-06」的两小时训练流程为后续专项模型标准。配置源为 [`configs/training/ppo_infestor.json`](../configs/training/ppo_infestor.json)，对应凯瑞甘实验 #33 的 PPO 参数。四小时感染虫对照是单独实验，不是默认流程。
+单英雄专项训练以 `configs/training/ppo_specialist.json` 为模板，按需调整目标英雄及下表所示的两小时标准 PPO 超参。
 
 ## 固定配置
 
@@ -26,20 +26,18 @@
 
 ## 启动与验收
 
-1. 为目标英雄复制标准配置，只修改 `id`、说明、`config.hero` 和 `config.hero_pool`。保留其余 PPO、评估、回合及现行规则配置；不要把探索期的试验参数作为新默认值。`ppo_infestor.json` 的英雄是感染虫，其他英雄不能直接使用而不改目标。
-2. 根据现用路由和用户指定选择对应通用老师，使用 `.sc2-local.json` 登记的模型并核对 SHA-256。感染虫使用 Z 通用老师，凯瑞甘本次使用 P 通用老师。不能仅凭英雄外观／种族猜底座，也不能把“沿用训练配置”理解为沿用已训练专项权重。
-3. 提交本次配置后，使用维护入口启动；显式传 **`--hours 2`**。全局启动默认时长仍可能是四小时，不能只依赖 profile 中的 `config.hours`。普通新专项默认从老师权重创建新 Adam 和新对局；只有用户要求续训时才用 `--continuation` / `scripts/continue.py` 保留完整状态。
+1. 复制 `configs/training/ppo_specialist.json`，修改 `id`、说明、`config.hero` 和 `config.hero_pool`（以及上述两小时批次/学习率配置）。
+2. 根据现用路由选择对应通用老师作为初始化权重并核对 SHA-256。
+3. 提交配置后使用维护入口启动，并显式传入 `--hours 2`：
 
-   ```powershell
-   python scripts/start.py train --name hero-<hero-slug>-specialist-<YYYYMMDD> --lane <P|Z|T|N> --profile configs/training/<target-profile>.json --initialization <registered-general-teacher.pt> --hours 2 --gpus <idle-index> --max-restarts 0 --json
+   ```bash
+   python scripts/start.py train --name hero-<hero-slug>-specialist-<YYYYMMDD> --lane <P|Z|T|N> --profile configs/training/<target-profile>.json --initialization <general-teacher.pt> --hours 2 --gpus <idle-index> --max-restarts 0 --json
    ```
 
-4. 核对实际 `gpu_config.json`：英雄、底座哈希、4096 批次、学习率和熵终值、7200 秒目标及 reference KL=0。确认训练进程存活、更新推进、初始评估和看板发布成功。不得改动或停止其他在跑任务。
-5. 完成后记录耗时、更新数、综合得分 J 和终局战力，分开报告。训练曲线峰值、结束评估、独立新种子评估分别列示。接受或替换专项模型前，使用同种子 4032 局对照；160K 是本次凯瑞甘目标，不是所有英雄的共同合格线。
+4. 核对实际 `gpu_config.json`：英雄、底座哈希、批次、学习率和熵终值、7200 秒目标及 `reference_kl_coef=0`。
+5. 完成后记录耗时、更新数、综合得分 J 和终局战力，使用同种子 4,032 局独立评估对照 `best.pt` 与 `final.pt` 后再选模。
 
 ## 结果与保留
 
-- 综合得分 J 使用 `net_objective_statistics.mean`，不是原始 `statistics.mean`。当前自动 `best.pt` 按原始 objective 选择，不能直接当成 J 最佳模型；对照评估 `best.pt` 与 `final.pt` 后再选模型。
-- 先保存配置、初始化身份、曲线、逐局评估、汇总和清理清单，再处理无价值的检查点及运行副本。保留被采用的模型及所需完整续训状态，运行中的模型和检查点不清理。
-- 实验数据、专项权重及游戏派生数据保存在私有目录，不推送公开仓库。展示沿用现有看板及终局 HTML 入口。
-- 今天的参数探索和清理结果见 [凯瑞甘实验汇总](reports/kerrigan-ppo-speed-20261106.md)。本流程是用户选定的工程标准，并不意味着已证明两小时凯瑞甘超过四小时基线，也不意味着感染虫对照已结束。
+- 综合得分 J 使用 `net_objective_statistics.mean`，不是原始 `statistics.mean`；自动 `best.pt` 按原始 objective 选择，选模前应同时评估 `best.pt` 与 `final.pt`。
+- 专项权重及本地私有实验数据存放在 `.sc2-local.json` 指向的本地目录中，不随公开仓库分发。关于专项训练与多教师蒸馏的研究分析见 [技术报告](TECHNICAL_REPORT.zh.md)。

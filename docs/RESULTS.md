@@ -108,11 +108,17 @@ end; it is not evidence that search improves play. Larger runs need more games
 
 ## Throughput
 
-| Job | Measured |
-| --- | --- |
-| PPO (`ppo_smoke.json`, one RTX 5090, learner included) | 230–257k environment steps/s |
+Measured on single NVIDIA RTX 5090 GPUs (end-to-end PPO including environment stepping, observation generation, policy inference, and optimizer updates):
 
-The first job on a machine also compiles the CUDA kernels and the JAX programs.
+| Configuration | Envs | Model | End-to-end (steps/s) | Rollout-only (steps/s) |
+| --- | ---: | --- | ---: | ---: |
+| Legacy Python CPU env + PyTorch | 512 | 1.64M (GRU) | 3,848 | — |
+| CUDA + JAX PPO (`ppo_smoke.json`, 4,096 envs) | 4,096 | 513k (student) | 230–257k | — |
+| CUDA + JAX PPO (fused attn + streaming grad, 2h) | 32,768 | 711k (3L) | 278,296 | — |
+| CUDA + JAX PPO (Wave-2 BF16 + recompute-P, 2h) | 32,768 | 711k (3L) | 403,949 | 1,237,609 |
+| CUDA + JAX PPO (Wave-2, 4L + FiLM + resvalue) | 32,768 | 1.52M (4L) | 342,745 | 1,254,542 |
+
+The first job on a machine also compiles the CUDA kernels and the JAX programs. Full paired MCTS results (6,144 games) and 24-run distillation ablations are reported in [TECHNICAL_REPORT.md](TECHNICAL_REPORT.md).
 
 ## PPO smoke runs
 

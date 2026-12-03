@@ -67,10 +67,10 @@ class ShrinkBeamTests(unittest.TestCase):
         boosted = self.card(['KerriganGhostLab'], [36])
         positions = {'gv_献祭生命值': [0, 12000]}
         base = card_power(self.env([None, plain], positions=positions), plain)
-        self.assertAlmostEqual(base, 14501.)
+        self.assertAlmostEqual(base, 8500.5)
         self.assertAlmostEqual(
             card_power(self.env([None, boosted], positions=positions), boosted),
-            base + 2175.15)
+            base + 1275.075)
 
     def test_no_upgrade_does_not_compute_a_weighted_range_bonus(self):
         marine = self.card(['Marine'])

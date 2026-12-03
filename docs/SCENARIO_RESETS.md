@@ -58,11 +58,11 @@ injection, invalid-state rejection, reset restoration, sale masks and a legal
 policy rollout. Banks declare `reset_mode=prepared`: restoration adds no further
 cards and does not apply the Kerrigan-specific tier-six filter or injection.
 
-`configs/training/ppo_mixed_growth_scenes.json` uses the documented two-hour
-annealing schedule, 85% ordinary resets and 15% prepared scenes. Its initial
-`banned_card_sales=[114,118]` applies to all training worlds, both board and
-reserve. Formal evaluation retains ordinary starts and unrestricted actions.
-The private bank hash must match the generated receipt before launch.
+A custom scenario-reset PPO profile can combine the two-hour annealing schedule
+with 85% ordinary resets, 15% prepared scenes, and initial `banned_card_sales`
+for training worlds (while formal evaluation retains ordinary starts and
+unrestricted actions). The local bank hash must match the generated receipt
+before launch.
 
 ### Kerrigan scenes
 

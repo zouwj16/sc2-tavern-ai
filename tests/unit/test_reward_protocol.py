@@ -1,12 +1,14 @@
 import unittest
 from types import SimpleNamespace
 
+from sc2shop.native.rules import load_rules
 from sc2shop.rl.native_environment import NativeTrainingEnv
 
 
 class RewardProtocolTests(unittest.TestCase):
     def test_attachment_and_shrink_beam_are_marked(self):
         env = SimpleNamespace(
+            rules=load_rules(),
             turn_action_limit=100, auxiliary_target_mask=True,
             action_hygiene=False, early_score_weight=0., round_score_weights=None,
             protoss_t6_entry_bonus=0., tavern_reward_protocol=False,

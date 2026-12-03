@@ -16,7 +16,8 @@ the shared config protocol, evaluation contract and the training dashboard, and
 
 ## Game model
 
-An episode is one player's shop phase for rounds 1–15 of SC2 Tavern map 1.3.5.16:
+An episode is one player's shop phase for rounds 1–16 of SC2 Tavern map 1.3.5.16
+(earlier released weights in `models/` were trained and evaluated on rounds 1–15):
 gold income, the shop (8 slots) and hold area (6), the board (7), tavern tier,
 rerolls and freezes, card upgrades and merges, discover/upgrade menus, hero
 skills and expansion packs. Combat between players is not simulated; there is

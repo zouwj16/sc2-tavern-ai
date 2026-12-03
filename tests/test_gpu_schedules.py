@@ -33,7 +33,7 @@ class LearningRateScheduleTest(unittest.TestCase):
         import json
         from pathlib import Path
         root=Path(__file__).resolve().parents[1]
-        for name,final in (('distill.json',2e-5),):
+        for name,final in (('distill.json',5e-6),):
             profile=json.loads((root/'configs/training'/name).read_text('utf8'))
             self.assertEqual(profile['learning_rate_decay'],'exponential')
             self.assertEqual(profile['learning_rate_final'],final)

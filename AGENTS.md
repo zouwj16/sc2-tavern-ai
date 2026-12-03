@@ -1,19 +1,9 @@
-# Active training pipeline
+# Repository engineering notes
 
-- This checkout is the maintained open-source training, distillation, evaluation and dashboard code. Map editing remains in the sibling `sc2-dev` checkout. Do not restore retired launch/export implementations from the old worktrees.
-- Keep machine configuration in untracked `.sc2-local.json` (or `SC2_LOCAL_CONFIG`). Use the same file in the GPU data root. Server addresses, private models and game art never belong in public defaults or commits. See `docs/LOCAL_DEPLOYMENT.md`.
-- New hero specialist training follows [the two-hour standard](docs/SPECIALIST_TRAINING.md), based on the approved Infestor profile; experimental profiles are historical evidence, not defaults.
-- All launches use committed source snapshots. Use `scripts/start.py`, `scripts/continue.py`, `scripts/evaluate.py`, and `scripts/ops.py`; do not edit sealed runtimes or checkpoints to bypass validation.
-- Reference-policy KL is allowed only for explicitly requested RL fine tuning of a distilled mixed policy. All other training (general/race teachers, specialists, smoke tests and their continuations) must use `reference_kl_coef=0`. The dedicated student profile declares `reference_kl_purpose=distilled-mixed-policy-finetune`; verify the source checkpoint carries the four mixed-policy router scales. Loading existing weights, a run name, or `--balanced-reward` alone never authorizes the constraint. Apply this rule to launches, resumes and hot controls.
-- New and explicitly migrated evaluations use the full roster budget (currently 4,032 games), allocated across the selected heroes. Preserve historical results. Training and distillation evaluate about every 300 seconds on the learner GPU.
-- The configured private specialist registry is required unless `--base-only` is explicitly requested. See the current roster in [local deployment](docs/LOCAL_DEPLOYMENT.md). New RL teacher batches recalibrate over all supported heroes, including specialist heroes; unchanged four-base teacher identities may reuse their explicitly pinned router.
-- Runtime model import accepts the current heroes63 observation protocol. Migrate old weights once outside the training hot path, keeping originals and provenance; do not reintroduce the removed historical migration branches into every launch.
-- Resume preserves model, Adam, RNG, unfinished worlds and annealing progress; failure recovery recalculates the deadline from remaining training duration, with at most three automatic attempts.
-- Never stop or change unrelated active training. Only stage this task's files. Do not publish a remote release or push to public/archived repositories without explicit authorization.
-
-## Terminal screenshots and HTML replay
-
-- Before delivering terminal boards or HTML replays, read [the existing gallery entry](../sc2-dev/docs/TERMINAL_GALLERY.md) and [evaluation display rules](../sc2-dev/docs/rules/EVALUATION.md). From this checkout use `python ../sc2-dev/scripts/reports/terminal_gallery.py --plan <absolute-plan-path>`; do not create another exporter, Pillow renderer, card panel or replacement UI.
-- Reuse the established `build_html_replay.py` and `sc2-dev/sc2shop/web/` UI, including unit, upgrade and resource textures, hero status and ordered fusion names. Restore missing assets/dependencies instead of downgrading the display.
-- Keep training and evaluation on this maintained pipeline. The gallery must use the actual checkpoint, matching runtime, rules and current 16-round horizon. Adapt the established entry when necessary; do not reintroduce historical training defaults or truncate the game to 15 rounds.
-- Reuse captured episodes or the original cases' full batch and selected indices. GPU inference is not batch invariant: rerunning another batch must not be presented as the same sixteen results. Display-only work must not alter training, checkpoints or test conclusions.
+- This repository is the maintained training, distillation, evaluation, MCTS search, dashboard, and Galaxy map-export pipeline for SC2 Tavern AI.
+- Keep machine-local integration (remote GPU servers, private specialist models, game art) in untracked `.sc2-local.json` (or `SC2_LOCAL_CONFIG`). Never commit private addresses, private checkpoints, or third-party game assets. See `docs/LOCAL_DEPLOYMENT.md`.
+- All launches use committed source snapshots via `scripts/start.py`, `scripts/continue.py`, `scripts/evaluate.py`, and `scripts/ops.py`; do not edit sealed runtimes or checkpoints to bypass validation.
+- Reference-policy KL is enabled only for explicitly configured RL fine-tuning of a distilled mixed policy (`configs/training/student_finetune.json`, declaring `reference_kl_purpose=distilled-mixed-policy-finetune` and checking for four `router_scales` on the source checkpoint). All other training profiles use `reference_kl_coef=0`.
+- Standard evaluations use the full roster budget (4,032 paired games across the 63 enabled heroes, or 4,032 games on the target hero for a single-hero specialist), with periodic evaluation every 300 seconds on the learner GPU.
+- Resume preserves model, Adam, RNG, unfinished worlds, and annealing progress; failure recovery recalculates the deadline from remaining training duration (up to three automatic attempts).
+- Run CPU unit tests with `python -m pytest` (`tests/unit`) and GPU parity tests on a CUDA/JAX host with `python -m pytest tests/test_*.py`.

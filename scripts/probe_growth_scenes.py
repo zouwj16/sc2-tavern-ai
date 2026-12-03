@@ -5,6 +5,7 @@ ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
 def main():
  p=argparse.ArgumentParser()
  for k in ('root','checkpoint','bank','output'):p.add_argument('--'+k,type=Path,required=True)
+ p.add_argument('--profile',default='configs/training/ppo.json')
  a=p.parse_args()
  from sc2shop.launching.resources import inspect_host,choose,reserve
  plan=choose(inspect_host(lock_root=a.root),'train')
@@ -23,7 +24,7 @@ def run(a):
  ck=torch.load(a.checkpoint,map_location='cpu',weights_only=False);ck,_=prepare_hero_slots(ck)
  torch.save(ck,a.output/'policy.pt')
  bank=torch.load(a.bank,map_location='cpu',weights_only=False)
- profile=training_profile(json.loads((ROOT/'configs/training/ppo_mixed_growth_scenes.json').read_text('utf8')))
+ profile=training_profile(json.loads((ROOT/a.profile).read_text('utf8')))
  profile['gpu_observation_encoding']=ck['architecture']['observation_encoding']
  d=DeviceStorage(len(bank['worlds']),a.output/'kernels',pool_copies=profile['live_rules_effective']['pool_copies'],**device_options(profile))
  ev=FullEvaluator(d,a.output/'kernels',profile);W=ev.inspector.layout['World'];D=ev.inspector.layout['Card']
