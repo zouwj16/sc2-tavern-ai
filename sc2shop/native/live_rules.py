@@ -108,14 +108,30 @@ def normalize(plan,rules):
     permanent=_operations(plan['permanent'],rules);layers=[];names=set()
     if not isinstance(plan['temporary'],list) or len(plan['temporary'])>1000:raise ValueError('Invalid temporary layers')
     for layer in plan['temporary']:
-        required={'id','start_update','end_update'};optional={'fade_updates','card_pool_copies','unit_values','unit_multipliers','card_race_multipliers','card_multipliers','round_score_weights','reward_parameters','buff_coefficients'}
-        if not isinstance(layer,dict) or not required<=set(layer) or set(layer)-required-optional:
+        optional={'card_pool_copies','unit_values','unit_multipliers','card_race_multipliers','card_multipliers','round_score_weights','reward_parameters','buff_coefficients'}
+        if not isinstance(layer,dict):raise ValueError('Invalid temporary rule fields')
+        has_time=bool({'start_seconds','end_seconds','fade_seconds'} & set(layer))
+        has_update=bool({'start_update','end_update','fade_updates'} & set(layer))
+        if has_time and has_update:raise ValueError('Temporary layer cannot mix update and time bounds')
+        if has_time:
+            required={'id','start_seconds','end_seconds'};timing={'fade_seconds'}
+        else:
+            required={'id','start_update','end_update'};timing={'fade_updates'}
+        if not required<=set(layer) or set(layer)-required-timing-optional:
             raise ValueError('Invalid temporary rule fields')
-        name=layer['id'];start=layer['start_update'];end=layer['end_update'];fade=layer.get('fade_updates',0)
+        name=layer['id']
         if not isinstance(name,str) or not name or len(name)>100 or name in names:raise ValueError('Duplicate/invalid temporary ID')
-        if any(type(v) is not int for v in (start,end,fade)) or not 0<=start<end or not 0<=fade<=end-start:
-            raise ValueError('Invalid temporary update interval')
-        ops=_operations({k:v for k,v in layer.items() if k in optional-{'fade_updates'}},rules,True)
+        if has_time:
+            start,end,fade=layer['start_seconds'],layer['end_seconds'],layer.get('fade_seconds',0.)
+            for value in (start,end,fade):_number(value,1e9)
+            start,end,fade=float(start),float(end),float(fade)
+            if not 0.<=start<end or not 0.<=fade<=end-start:
+                raise ValueError('Invalid temporary time interval')
+        else:
+            start,end,fade=layer['start_update'],layer['end_update'],layer.get('fade_updates',0)
+            if any(type(v) is not int for v in (start,end,fade)) or not 0<=start<end or not 0<=fade<=end-start:
+                raise ValueError('Invalid temporary update interval')
+        ops=_operations({k:v for k,v in layer.items() if k in optional},rules,True)
         for unit,multiplier in ops['unit_multipliers'].items():
             _number(permanent['unit_values'].get(unit,rules.reward_unit_values[unit])*multiplier,1e9)
         if fade and (ops['card_pool_copies'] or ops['round_score_weights'] is not None or ops['reward_parameters'] or ops['buff_coefficients']):
@@ -126,14 +142,36 @@ def normalize(plan,rules):
         fields|={('buff',k) for k in ops['buff_coefficients']}
         fields|={('card_race',k) for k in ops['card_race_multipliers']}|{('card',k) for k in ops['card_multipliers']}
         for previous in layers:
-            if start<previous['end_update'] and previous['start_update']<end and fields & previous['_fields']:
+            if not (fields & previous['_fields']):continue
+            prev_time='start_seconds' in previous
+            if prev_time!=has_time:
+                raise ValueError('Temporary layers on the same field must share update or time units')
+            prev_start=previous['start_seconds'] if prev_time else previous['start_update']
+            prev_end=previous['end_seconds'] if prev_time else previous['end_update']
+            if start<prev_end and prev_start<end:
                 raise ValueError('Overlapping temporary writes require separate time intervals')
-        names.add(name);layers.append(dict(id=name,start_update=start,end_update=end,fade_updates=fade,_fields=fields,**ops))
+        names.add(name)
+        bounds=dict(start_seconds=start,end_seconds=end,fade_seconds=fade) if has_time else dict(start_update=start,end_update=end,fade_updates=fade)
+        layers.append(dict(id=name,**bounds,_fields=fields,**ops))
     return dict(version=1,revision=plan['revision'],permanent=permanent,
         temporary=[{k:v for k,v in layer.items() if k!='_fields'} for layer in layers])
 
 
-def effective(plan,update,rules):
+def next_change_seconds(plan,training_seconds):
+    """Next wall-clock training_seconds boundary for time-scheduled temporary layers."""
+    next_time=None
+    for layer in plan['temporary']:
+        if 'start_seconds' not in layer:continue
+        start,end,fade=layer['start_seconds'],layer['end_seconds'],layer['fade_seconds']
+        if fade and end-fade<=training_seconds<end:return float(training_seconds)
+        boundaries=[b for b in (start,end,end-fade) if b>training_seconds]
+        if boundaries:
+            candidate=min(boundaries)
+            next_time=candidate if next_time is None else min(next_time,candidate)
+    return next_time
+
+
+def effective(plan,update,rules,training_seconds=0.):
     """Resolve once at an update boundary; absolute values precede race weights."""
     pools=dict(plan['permanent']['card_pool_copies']);permanent=dict(plan['permanent']['unit_values']);values=dict(permanent)
     weights=plan['permanent'].get('round_score_weights')
@@ -142,16 +180,21 @@ def effective(plan,update,rules):
     permanent_buffs=plan['permanent'].get('buff_coefficients',{});buffs=merge({},permanent_buffs)
     races=dict(plan['permanent'].get('card_race_multipliers',{}));cards=dict(plan['permanent'].get('card_multipliers',{}));active=[];next_change=None
     for layer in plan['temporary']:
-        start,end,fade=layer['start_update'],layer['end_update'],layer['fade_updates']
-        boundaries=[b for b in (start,end,end-fade) if b>update]
-        if boundaries:next_change=min([next_change] + boundaries) if next_change is not None else min(boundaries)
-        if not start<=update<end:continue
+        if 'start_seconds' in layer:
+            start,end,fade=layer['start_seconds'],layer['end_seconds'],layer['fade_seconds']
+            if not start<=training_seconds<end:continue
+            alpha=min(1.,(end-training_seconds)/fade) if fade else 1.
+        else:
+            start,end,fade=layer['start_update'],layer['end_update'],layer['fade_updates']
+            boundaries=[b for b in (start,end,end-fade) if b>update]
+            if boundaries:next_change=min([next_change] + boundaries) if next_change is not None else min(boundaries)
+            if not start<=update<end:continue
+            alpha=min(1.,(end-update)/fade) if fade else 1.
+            if fade and update>=end-fade:next_change=update+1
         active.append(layer['id']);pools.update(layer['card_pool_copies'])
         parameters.update(layer.get('reward_parameters',{}))
         buffs=merge(buffs,layer.get('buff_coefficients',{}))
         if layer.get('round_score_weights') is not None:weights=layer['round_score_weights']
-        alpha=min(1.,(end-update)/fade) if fade else 1.
-        if fade and update>=end-fade:next_change=update+1
         for unit,value in layer['unit_values'].items():
             baseline=permanent.get(unit,rules.reward_unit_values[unit]);values[unit]=baseline+(value-baseline)*alpha
         for unit,multiplier in layer['unit_multipliers'].items():

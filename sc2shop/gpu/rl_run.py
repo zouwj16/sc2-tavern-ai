@@ -129,7 +129,8 @@ def run(runtime,config):
         atomic_json(folder/'stage_verification.json',dict(passed=True,source=config['origin'],
             model_adam_worlds_rng_restored=True,reward_potential_rebased=True,
             initial_update=trainer.updates,initial_steps=trainer.steps,source_training_seconds=initial['training_seconds']))
-    controls=LiveControl(folder,profile,trainer,saved_control)
+    offset=initial['training_seconds'] if resumed else 0.
+    controls=LiveControl(folder,profile,trainer,saved_control,training_seconds=offset)
     if resumed and config.get('rebase_reward_on_resume'):
         # Full state equality was verified above. Only cached reward potential
         # is recomputed after code migration and final live rules are installed.
@@ -144,13 +145,12 @@ def run(runtime,config):
     if not resumed:atomic_json(folder/'initialization.json',dict(origin=config['origin'],parameters=architecture['parameters'],
         weights_equal=all(torch.equal(v.detach().cpu(),initial['model'][k]) for k,v in trainer.model.state_dict().items()),
         optimizer='restored PPO Adam' if stage else 'new PPO Adam',worlds='restored CUDA episodes; reward potential rebased' if stage else 'new CUDA episodes'))
-    offset=initial['training_seconds'] if resumed else 0.
     clock=time.perf_counter()-offset;duration=config['hours']*3600;stopped_at=None
     deadline=config.get('deadline',None if budget else time.time()+duration)
     if resumed and not budget and 'resume_total_training_seconds' in config:
         from .training_budget import activate
         deadline=activate(folder,config,offset)
-        controls.sync(force=True)
+        controls.sync(force=True,training_seconds=offset)
     interrupted=False
     elapsed=lambda:(time.perf_counter() if stopped_at is None else stopped_at)-clock
     def policy_checkpoint():
@@ -209,7 +209,7 @@ def run(runtime,config):
             warming=False;save_full();last_save=elapsed()
             torch.cuda.empty_cache()
         while budget.active(trainer.updates) if budget else time.time()<deadline:
-            controls.sync()
+            controls.sync(training_seconds=elapsed())
             deadline=controls.control.plan['parameters'].get('deadline',deadline)
             if budget and budget.exit_reason(trainer.updates,deadline,time.time())=='user_stop':
                 interrupted=True

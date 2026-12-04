@@ -82,9 +82,12 @@ def training_profile(profile):
     from sc2shop.native.rules import load_rules
     from sc2shop.native.live_rules import effective, normalize
     rules = load_rules()
-    live, _ = effective(normalize(profile['initial_live_rules'], rules), 0, rules)
+    plan = normalize(profile['initial_live_rules'], rules)
+    live, _ = effective(plan, 0, rules, 0.)
     from sc2shop.native.heroes import supported_names
     config = dict(profile['config'], live_rules_effective=live)
+    if plan['temporary']:
+        config['initial_live_rules'] = plan
     names = supported_names(config)
     config['hero_pool'] = [] if config.get('hero') else list(names)
     return config
@@ -111,11 +114,35 @@ def prepare_train(runtime, request, plan):
                   update=checkpoint.get('update', checkpoint.get('updates', source_origin.get('update'))),
                   steps=checkpoint.get('steps', source_origin.get('steps')))
     stage = request.get('continuation', False)
+    for key in ('lr', 'lr_final'):
+        if request.get(key) is not None:
+            value = float(request[key])
+            if not (0 < value < 1):
+                raise ValueError(f'--{key.replace("_", "-")} must be in (0, 1)')
+            profile['config'][key] = value
+    if request.get('lr') is not None and request.get('lr_final') is None:
+        profile['config']['lr_final'] = profile['config']['lr']
     if request.get('balanced_reward'):
+        if request.get('race_guidance_hours') is not None:
+            raise ValueError('--race-guidance-hours cannot be combined with --balanced-reward')
         profile['initial_live_rules']['permanent']['card_race_multipliers']=dict(zip(
             ('terran','protoss','zerg','neutral'),checkpoint['router_scales'].tolist()))
         profile['config']['reference_kl_decay_seconds']=0.
         profile['gpu']['value_warmup']=True
+    if request.get('race_guidance_hours') is not None:
+        if stage:
+            raise ValueError('--race-guidance-hours cannot be combined with --continuation')
+        guidance_hours = float(request['race_guidance_hours'])
+        guidance_mult = float(request.get('race_guidance_multiplier', 0.5))
+        if not (0 < guidance_hours <= request['hours']):
+            raise ValueError('--race-guidance-hours must be in (0, hours]')
+        if not (0. <= guidance_mult <= 10.):
+            raise ValueError('--race-guidance-multiplier must be in [0, 10]')
+        target_race = {'T': 'terran', 'Z': 'zerg', 'P': 'protoss', 'N': 'neutral'}[request['lane']]
+        others = {race: guidance_mult for race in ('terran', 'zerg', 'protoss', 'neutral') if race != target_race}
+        profile['initial_live_rules'].setdefault('temporary', []).append(dict(
+            id='race-guidance', start_seconds=0.0, end_seconds=guidance_hours * 3600.0,
+            fade_seconds=0.0, card_race_multipliers=others))
     environment = training_profile(profile)
     from sc2shop.rl.evaluation_sampling import default_budget
     episodes = default_budget(environment)

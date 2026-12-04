@@ -22,7 +22,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 FORWARDED = ('root', 'name', 'lane', 'hours', 'gpus', 'cpus', 'storage_root', 'initialization', 'continuation', 'profile',
-             'wait_seconds', 'max_restarts', 'student')
+             'wait_seconds', 'max_restarts', 'student', 'lr', 'lr_final', 'race_guidance_hours', 'race_guidance_multiplier')
 FLAGS = ('dry_run', 'prepare_only', 'json', 'allow_reserved_gpus', 'base_only', 'balanced_reward')
 
 
@@ -41,6 +41,10 @@ def parser():
         if kind == 'status': continue
         if kind == 'train':
             c.add_argument('--balanced-reward',action='store_true',help='use initialization router coefficients for card-race rewards, persistent reference KL and critic warmup')
+            c.add_argument('--lr', type=float, help='override initial PPO learning rate (when --lr-final is omitted, holds constant)')
+            c.add_argument('--lr-final', type=float, help='override final PPO learning rate for linear decay over --hours')
+            c.add_argument('--race-guidance-hours', type=float, help='multiply non-lane card race rewards for the first N training hours, then restore to 1.0')
+            c.add_argument('--race-guidance-multiplier', type=float, help='reward multiplier for non-lane races during --race-guidance-hours (default 0.5)')
         if kind == 'distill':
             c.add_argument('--base-only',action='store_true',help='distill only the four base teachers; keep all supported heroes')
         c.add_argument('--lane', choices=['P', 'Z', 'T', 'N'], default='Z', help='race lane used in default names')
