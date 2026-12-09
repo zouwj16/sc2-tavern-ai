@@ -18,7 +18,8 @@ def fit(trainer, profile, config, build, elapsed, emit):
     from .runtime import DeviceStorage
     from .evaluation import device_options
     from sc2shop.native.rules import default_packs
-    started=time.perf_counter();batch=1024;horizon=512;minibatch=16384
+    started=time.perf_counter();batch=1024;horizon=640;minibatch=16384
+    policy_before={k:v.detach().cpu().clone() for k,v in trainer.model.state_dict().items() if not k.startswith('critic.') or k=='critic.bins'}
     device=DeviceStorage(batch,build,pool_copies=profile['live_rules_effective']['pool_copies'],
                          training=True,**device_options(profile))
     seeds=np.arange(batch,dtype=np.int64)+config['seed']+10000000
@@ -63,10 +64,13 @@ def fit(trainer, profile, config, build, elapsed, emit):
                   training_stage='critic_monte_carlo',policy_frozen=True,learning_rate=.001,entropy_coefficient=0.,
                   value_coefficient=1.,value_warmup_epoch=epoch+1,**measured))
     learner.params=best_params;learner.reset_optimizer();learner.copy_to_policy(trainer.model)
+    unchanged=all(torch.equal(trainer.model.state_dict()[k].detach().cpu(),v) for k,v in policy_before.items())
+    if not unchanged:raise RuntimeError('Policy parameters changed during Monte Carlo value warmup')
     report=dict(method='completed-episode-monte-carlo',completed_episodes=completed,
                 truncated_episodes=batch-completed,training_rows=len(train_indices),held_rows=len(held_indices),
                 sampling_seconds=sampling_seconds,learning_seconds=time.perf_counter()-learning_started,
                 validation_setup_seconds=learning_started-started-sampling_seconds,
+                policy_parameters_unchanged=unchanged,
                 before=before,after=measure(),best_epoch=best_epoch,epochs=32)
     report['total_seconds']=time.perf_counter()-started
     return report

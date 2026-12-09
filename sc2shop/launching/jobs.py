@@ -90,7 +90,8 @@ def make_request(options, defaults):
         profile = options.get('profile') or defaults['profile']
         hours = defaults['hours'] if hours is None else hours
         request.update(profile=profile, initialization=options.get('initialization') or options['continuation'],
-                       continuation=bool(options.get('continuation')),balanced_reward=options.get('balanced_reward',False))
+                       continuation=bool(options.get('continuation')),balanced_reward=options.get('balanced_reward',False),
+                       distributional_value=options.get('distributional_value',False))
         for key in ('lr', 'lr_final', 'race_guidance_hours', 'race_guidance_multiplier'):
             if options.get(key) is not None: request[key] = options[key]
     else:

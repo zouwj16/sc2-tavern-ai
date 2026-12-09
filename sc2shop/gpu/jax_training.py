@@ -31,12 +31,12 @@ def _embedding_backward(bucket_size,residual,gradient):
 bucketed_embedding.defvjp(_embedding_forward,_embedding_backward)
 
 
-def forward(params, features, templates, units, mask, gradient_buckets=0, detach_critic=False):
+def forward(params, features, templates, units, mask, gradient_buckets=0, detach_critic=False, return_value_logits=False):
     batch=features.shape[0]
     embed=lambda table,ids:bucketed_embedding(table,ids,gradient_buckets) if gradient_buckets else embedding(table,ids)
     if 'entity.0.weight' in params:
         from .structured_policy import forward as structured_forward
-        return structured_forward(params,features,templates,units,mask,embed,detach_critic)
+        return structured_forward(params,features,templates,units,mask,embed,detach_critic,return_value_logits)
     cards=embed(params['template.weight'],templates).reshape(batch,-1)
     embedded=embed(params['unit.weight'],units)
     if units.shape[1]==28:
@@ -71,14 +71,34 @@ def hierarchical_entropy(logp, mask, types, membership):
     return -(kind*log_kind).sum(-1)+(jax.lax.stop_gradient(kind)*within).sum(-1)
 
 
+def distributional_value_loss(value_logits, targets, bins):
+    """Cross-entropy against exact value-space two-hot targets on symlog-spaced bins."""
+    bins=jax.lax.stop_gradient(bins).astype(jnp.float32)
+    clipped=jnp.clip(targets.astype(jnp.float32),bins[0],bins[-1])
+    upper=jnp.clip(jnp.searchsorted(bins,clipped,side='right'),1,bins.shape[0]-1)
+    lower=upper-1
+    low_val=bins[lower]
+    high_val=bins[upper]
+    weight_upper=(clipped-low_val)/jnp.maximum(high_val-low_val,1e-8)
+    weight_lower=1.-weight_upper
+    log_probs=jax.nn.log_softmax(value_logits.astype(jnp.float32),axis=-1)
+    low_lp=jnp.take_along_axis(log_probs,lower[:,None],axis=1).squeeze(1)
+    high_lp=jnp.take_along_axis(log_probs,upper[:,None],axis=1).squeeze(1)
+    return -(weight_lower*low_lp+weight_upper*high_lp).mean()
+
+
 def objective_with_statistics(params, data, index, clip, entropy_coef, value_coef, gradient_buckets=0, entropy_structure=None, detach_critic=False, reference_coef=None, reference_logp=None, reference_stride=1):
     features,templates,units,mask,actions,old,advantage,returns=data[:8]
-    logits,value=forward(params,features[index],templates[index],units[index],mask[index],gradient_buckets,detach_critic)
+    if 'critic.bins' in params:
+        logits,value,value_logits=forward(params,features[index],templates[index],units[index],mask[index],gradient_buckets,detach_critic,return_value_logits=True)
+        value_loss=distributional_value_loss(value_logits,returns[index],params['critic.bins'])
+    else:
+        logits,value=forward(params,features[index],templates[index],units[index],mask[index],gradient_buckets,detach_critic)
+        value_loss=.5*jnp.square(value-returns[index]).mean()
     lp=jax.nn.log_softmax(logits)
     selected=jnp.take_along_axis(lp,actions[index,None],1).squeeze(1)
     delta=selected-old[index];ratio=jnp.exp(delta)
     policy=-jnp.minimum(ratio*advantage[index],jnp.clip(ratio,1-clip,1+clip)*advantage[index]).mean()
-    value_loss=.5*jnp.square(value-returns[index]).mean()
     entropy=(-(jnp.exp(lp)*lp).sum(-1) if entropy_structure is None else
              hierarchical_entropy(lp,mask[index],*entropy_structure)).mean()
     # Same estimators as the CPU learner, at this minibatch's pre-step parameters.
@@ -164,8 +184,12 @@ class Learner:
                     if value_only:
                         def critic_loss(parameters):
                             frozen={k:v if k.startswith('critic.') else jax.lax.stop_gradient(v) for k,v in parameters.items()}
-                            logits,value=forward(frozen,*(x[index] for x in data[:4]))
-                            loss=.5*jnp.square(value-data[7][index]).mean()
+                            if 'critic.bins' in frozen:
+                                logits,value,value_logits=forward(frozen,*(x[index] for x in data[:4]),return_value_logits=True)
+                                loss=distributional_value_loss(value_logits,data[7][index],frozen['critic.bins'])
+                            else:
+                                logits,value=forward(frozen,*(x[index] for x in data[:4]))
+                                loss=.5*jnp.square(value-data[7][index]).mean()
                             lp=jax.nn.log_softmax(logits)
                             # The policy is frozen: ratio is exactly one, so KL and clipping are zero.
                             statistics=jnp.stack((-data[6][index].mean(),loss,-(jnp.exp(lp)*lp).sum(-1).mean(),0.,0.))
@@ -191,7 +215,7 @@ class Learner:
                         loss,gradient=jax.value_and_grad(loss_function)(params,data,index,clip,entropy,value_coef,gradient_buckets)
                         statistics=jnp.full(5,jnp.nan)
                     return (loss,statistics),gradient
-                if microbatch and not value_only:
+                if microbatch:
                     (loss,statistics),gradient=microbatch_mean(evaluate,index.reshape(-1,microbatch))
                 else:
                     (loss,statistics),gradient=evaluate(index)

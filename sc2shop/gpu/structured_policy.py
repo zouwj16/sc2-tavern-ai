@@ -42,6 +42,53 @@ def relation_layout():
              for j in range(32)] for i in range(32)]
 
 
+DIST_VALUE_BINS = 51
+DIST_VALUE_LOW = -5.0
+DIST_VALUE_HIGH = 5.0
+
+
+def symlog_bins(bins=DIST_VALUE_BINS, low=DIST_VALUE_LOW, high=DIST_VALUE_HIGH):
+    """Return strictly increasing support points equally spaced in symlog space."""
+    z = torch.linspace(low, high, bins, dtype=torch.float32)
+    return torch.sign(z) * torch.expm1(z.abs())
+
+
+def two_hot_probs(values, bins):
+    """Exact value-space two-hot projection onto sorted support ``bins``."""
+    clipped = values.float().clamp(bins[0], bins[-1])
+    upper = torch.searchsorted(bins, clipped, right=True).clamp(1, bins.shape[0] - 1)
+    lower = upper - 1
+    low_val = bins[lower]
+    high_val = bins[upper]
+    weight_upper = (clipped - low_val) / (high_val - low_val).clamp_min(1e-8)
+    weight_lower = 1.0 - weight_upper
+    probs = torch.zeros(values.shape[0], bins.shape[0], device=values.device, dtype=torch.float32)
+    probs.scatter_add_(1, lower[:, None], weight_lower[:, None])
+    probs.scatter_add_(1, upper[:, None], weight_upper[:, None])
+    return probs
+
+
+class DistributionalCritic(nn.Module):
+    """51-bin symlog-spaced distributional value head with zero-initialized output logits."""
+    def __init__(self, d, bins=DIST_VALUE_BINS, low=DIST_VALUE_LOW, high=DIST_VALUE_HIGH):
+        super().__init__()
+        self.net = nn.Sequential(
+            nn.Linear(d, d),
+            nn.LayerNorm(d),
+            nn.GELU(approximate='tanh'),
+            nn.Linear(d, bins),
+        )
+        nn.init.zeros_(self.net[3].weight)
+        nn.init.zeros_(self.net[3].bias)
+        self.register_buffer('bins', symlog_bins(bins, low, high))
+
+    def logits(self, context):
+        return self.net(context).float()
+
+    def forward(self, context):
+        return (self.logits(context).softmax(-1) * self.bins).sum(-1)
+
+
 class ResidualCritic(nn.Module):
     """Function-preserving deep critic: original linear value head plus zero-initialized MLP residual."""
     def __init__(self, features, d):
@@ -88,7 +135,7 @@ class RelationLayer(nn.Module):
 
 
 class EntityPolicy(nn.Module):
-    def __init__(self, features, unit_count, width=256, token_width=64, attention_layers=0, rich=False, legacy=False, related=False, core=False, fasthead=False, descriptor_width=32, hybrid=False, private_value=False, unit_width=8, histogram=False, dense_counts=False, menu_vocab=False, hero_film=False, role_ids=False, hero_count=None, policy_units=None, residual_value=False):
+    def __init__(self, features, unit_count, width=256, token_width=64, attention_layers=0, rich=False, legacy=False, related=False, core=False, fasthead=False, descriptor_width=32, hybrid=False, private_value=False, unit_width=8, histogram=False, dense_counts=False, menu_vocab=False, hero_film=False, role_ids=False, hero_count=None, policy_units=None, residual_value=False, distributional_value=False):
         super().__init__()
         self.compact_units = True
         self.dense_counts=dense_counts
@@ -144,13 +191,15 @@ class EntityPolicy(nn.Module):
             self.kind_evidence=nn.Parameter(torch.zeros(2,k))
             self.local_head=nn.Sequential(nn.Linear(3*d+16,d),nn.GELU(approximate='tanh'),nn.Linear(d,1))
             self.critic=nn.Linear(d,1)
-            if private_value and residual_value:
-                raise ValueError('Choose private value MLP or residual deep value head')
+            if sum((bool(private_value), bool(residual_value), bool(distributional_value))) > 1:
+                raise ValueError('Choose at most one of private, residual, or distributional value head')
             if private_value:
                 self.critic=nn.Sequential(nn.Linear(features+d,256),nn.Tanh(),
                     nn.Linear(256,128),nn.Tanh(),nn.Linear(128,1))
             elif residual_value:
                 self.critic=ResidualCritic(features,d)
+            elif distributional_value:
+                self.critic=DistributionalCritic(d)
             nn.init.orthogonal_(self.local_head[2].weight,.01);nn.init.zeros_(self.local_head[2].bias)
             if fasthead:
                 del self.kind_embedding,self.local_head
@@ -196,7 +245,7 @@ class EntityPolicy(nn.Module):
         self.hero_local=nn.Embedding(self.hero.num_embeddings,h)
         nn.init.zeros_(self.hero_kind.weight);nn.init.zeros_(self.hero_local.weight)
 
-    def forward(self, features, templates, units, mask):
+    def forward(self, features, templates, units, mask, return_value_logits=False):
         memory_templates=templates
         b = len(features); g = self.global_features; d = self.shop.out_features
         reward_rows=templates[:,59:459].reshape(b,80,5) if hasattr(self,'reward_encoder') else None
@@ -330,13 +379,20 @@ class EntityPolicy(nn.Module):
                 delta=self.hero_kind(hero).reshape(b,self.kind_head.out_features,d+1)
                 kind_logits=kind_logits+(delta[:,:,:d]*context[:,None]).sum(-1)+delta[:,:,d]
             kp=torch.log_softmax((kind_logits+torch.where(valid,evidence,0)).masked_fill(~valid,-1e9),-1)
-            if isinstance(self.critic, ResidualCritic):
+            value_logits = None
+            if isinstance(self.critic, DistributionalCritic):
+                value_logits = self.critic.logits(context)
+                value = (value_logits.softmax(-1) * self.critic.bins).sum(-1)
+            elif isinstance(self.critic, ResidualCritic):
                 value = self.critic(features, context)
             else:
                 critic_input=(torch.cat((features,context.detach()),-1)
                               if isinstance(self.critic,nn.Sequential) else context)
                 value = self.critic(critic_input).squeeze(-1)
-            return (logits-norm[:,kinds]+kp[:,kinds]).masked_fill(~mask,-1e9),value
+            policy_logits = (logits-norm[:,kinds]+kp[:,kinds]).masked_fill(~mask,-1e9)
+            if return_value_logits:
+                return policy_logits, value, value_logits
+            return policy_logits, value
         hidden = self.body(torch.cat((context,tokens.flatten(1)),-1))
         kinds, rows = action_layout()
         tokens = torch.cat((torch.zeros_like(tokens[:,:1]),tokens),1)
@@ -351,7 +407,7 @@ def make_policy(features, unit_count, width=648, network='mlp', token_width=64, 
             raise ValueError('Choose linear hero FiLM or independent hero modulation tables')
         layers=int(network.rsplit('-',1)[1]) if '-attention-' in network or '-legacy-' in network else 0
         model=EntityPolicy(features,unit_count,width,token_width,layers,'-rich' in network,'-legacy-' in network,
-                            '-related-' in network,'-core-' in network,'-fasthead-' in network,128 if '-wide-' in network else 32,'-hybrid-' in network,'-value-' in network,32 if '-unit32-' in network else 8,'-counts-' in network,'-countdense-' in network,'-menuvocab-' in network,'-herofilm-' in network,'-roleids-' in network,hero_count,policy_units,'-resvalue-' in network)
+                            '-related-' in network,'-core-' in network,'-fasthead-' in network,128 if '-wide-' in network else 32,'-hybrid-' in network,'-value-' in network,32 if '-unit32-' in network else 8,'-counts-' in network,'-countdense-' in network,'-menuvocab-' in network,'-herofilm-' in network,'-roleids-' in network,hero_count,policy_units,'-resvalue-' in network,'-distvalue-' in network)
         if '-rewardids-' in network:
             if '-roleids-' not in network or not layers:raise ValueError('Pending rewards require ordered-role attention policy')
             model.add_pending_rewards()
@@ -434,7 +490,7 @@ def _row_gatherer():
     return _ROW_GATHERER
 
 
-def forward(params, features, templates, units, mask, embed, detach_critic=False):
+def forward(params, features, templates, units, mask, embed, detach_critic=False, return_value_logits=False):
     memory_templates=templates
     import jax
     import jax.numpy as jnp
@@ -624,7 +680,14 @@ def forward(params, features, templates, units, mask, embed, detach_critic=False
             delta=params['hero_kind.weight'][hero].reshape(b,params['kind_head.bias'].shape[0],d+1)
             kind_logits=kind_logits+(delta[:,:,:d]*context.astype(jnp.float32)[:,None]).sum(-1)+delta[:,:,d]
         kp=jax.nn.log_softmax(jnp.where(valid,kind_logits+jnp.where(valid,evidence,0),-1e9),-1)
-        if 'critic.base.weight' in params:
+        value_logits = None
+        if 'critic.bins' in params:
+            critic_context=jax.lax.stop_gradient(context) if detach_critic else context
+            critic_hidden=jax.nn.gelu(norm(linear(critic_context,'critic.net.0'),'critic.net.1'))
+            value_logits=linear(critic_hidden,'critic.net.3').astype(jnp.float32)
+            bins=jax.lax.stop_gradient(params['critic.bins']).astype(jnp.float32)
+            value=(jax.nn.softmax(value_logits,axis=-1)*bins).sum(-1)
+        elif 'critic.base.weight' in params:
             base_context=jax.lax.stop_gradient(context) if detach_critic else context
             critic_context=jnp.concatenate((features.astype(jnp.bfloat16),jax.lax.stop_gradient(context).astype(jnp.bfloat16)),-1)
             residual=linear(jnp.tanh(linear(jnp.tanh(linear(critic_context,'critic.residual.0')),'critic.residual.2')),'critic.residual.4')
@@ -635,7 +698,11 @@ def forward(params, features, templates, units, mask, embed, detach_critic=False
         else:
             critic_context=jax.lax.stop_gradient(context) if detach_critic else context
             value=linear(critic_context,'critic')
-        return jnp.where(mask,logits-normalization[:,jnp.array(kinds)]+kp[:,jnp.array(kinds)],-1e9),value.astype(jnp.float32).squeeze(-1)
+        policy_logits=jnp.where(mask,logits-normalization[:,jnp.array(kinds)]+kp[:,jnp.array(kinds)],-1e9)
+        value=value.astype(jnp.float32).squeeze(-1) if value.ndim>1 else value.astype(jnp.float32)
+        if return_value_logits:
+            return policy_logits,value,value_logits
+        return policy_logits,value
     x = jnp.concatenate((context,tokens.reshape(b,-1)),-1)
     hidden = jnp.tanh(linear(jnp.tanh(linear(x,'body.0')),'body.2'))
     kinds,rows = action_layout()

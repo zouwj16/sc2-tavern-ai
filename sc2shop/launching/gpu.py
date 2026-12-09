@@ -143,6 +143,11 @@ def prepare_train(runtime, request, plan):
         profile['initial_live_rules'].setdefault('temporary', []).append(dict(
             id='race-guidance', start_seconds=0.0, end_seconds=guidance_hours * 3600.0,
             fade_seconds=0.0, card_race_multipliers=others))
+    if request.get('distributional_value'):
+        if stage:
+            raise ValueError('--distributional-value requires weights-only --initialization, not --continuation')
+        profile['gpu']['value_warmup']=True
+        profile['gpu']['monte_carlo_warmup']=True
     environment = training_profile(profile)
     from sc2shop.rl.evaluation_sampling import default_budget
     episodes = default_budget(environment)
@@ -153,6 +158,13 @@ def prepare_train(runtime, request, plan):
     if not stage:
         checkpoint, expansion = prepare_hero_slots(checkpoint)
         if expansion:write(runtime/'HERO_EXTENSION.json',dict(expansion,source=origin))
+        if request.get('distributional_value'):
+            from sc2shop.gpu.student_expansion import expand
+            router_scales = checkpoint.get('router_scales')
+            checkpoint, dist_receipt = expand(checkpoint, distributional_value=True)
+            if router_scales is not None:
+                checkpoint['router_scales'] = router_scales
+            write(runtime/'DISTRIBUTIONAL_VALUE_EXPANSION.json', dict(dist_receipt, source=origin))
     validate_model_scope(checkpoint['model'],environment)
     if stage:
         required = {'model','architecture','optimizer','jax_learner','worlds','updates','steps','torch_rng','cuda_rng','applied_profile','training_seconds'}

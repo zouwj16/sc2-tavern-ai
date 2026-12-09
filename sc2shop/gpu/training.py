@@ -83,12 +83,18 @@ class Trainer:
 
     def loss_step(self, obs, actions, old, advantage, returns, index):
         with torch.autocast('cuda', dtype=torch.bfloat16):
-            logits, value = self.forward(*(x[index] for x in obs))
+            if hasattr(self.model.critic, 'bins'):
+                from .structured_policy import two_hot_probs
+                logits, value, value_logits = self.forward(*(x[index] for x in obs), return_value_logits=True)
+                target_probs = two_hot_probs(returns[index], self.model.critic.bins)
+                value_loss = -(target_probs * value_logits.log_softmax(-1)).sum(-1).mean()
+            else:
+                logits, value = self.forward(*(x[index] for x in obs))
+                value_loss = .5*(value-returns[index]).square().mean()
             lp = logits.log_softmax(-1)
             selected = lp.gather(1, actions[index, None]).squeeze(1)
             ratio = (selected-old[index]).exp()
             policy = -torch.minimum(ratio*advantage[index], ratio.clamp(1-self.clip, 1+self.clip)*advantage[index]).mean()
-            value_loss = .5*(value-returns[index]).square().mean()
             entropy = -(lp.exp()*lp).sum(-1).mean()
             loss = policy+self.value_coef*value_loss-self.entropy*entropy
         self.optimizer.zero_grad(set_to_none=True)

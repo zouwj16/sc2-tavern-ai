@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 FORWARDED = ('root', 'name', 'lane', 'hours', 'gpus', 'cpus', 'storage_root', 'initialization', 'continuation', 'profile',
              'wait_seconds', 'max_restarts', 'student', 'lr', 'lr_final', 'race_guidance_hours', 'race_guidance_multiplier')
-FLAGS = ('dry_run', 'prepare_only', 'json', 'allow_reserved_gpus', 'base_only', 'balanced_reward')
+FLAGS = ('dry_run', 'prepare_only', 'json', 'allow_reserved_gpus', 'base_only', 'balanced_reward', 'distributional_value')
 
 
 def parser():
@@ -41,6 +41,7 @@ def parser():
         if kind == 'status': continue
         if kind == 'train':
             c.add_argument('--balanced-reward',action='store_true',help='use initialization router coefficients for card-race rewards, persistent reference KL and critic warmup')
+            c.add_argument('--distributional-value',action='store_true',help='replace scalar critic with a 51-bin symlog distributional value head and enable Monte Carlo critic warmup')
             c.add_argument('--lr', type=float, help='override initial PPO learning rate (when --lr-final is omitted, holds constant)')
             c.add_argument('--lr-final', type=float, help='override final PPO learning rate for linear decay over --hours')
             c.add_argument('--race-guidance-hours', type=float, help='multiply non-lane card race rewards for the first N training hours, then restore to 1.0')

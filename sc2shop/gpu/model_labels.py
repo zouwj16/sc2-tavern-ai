@@ -13,7 +13,9 @@ def model_label(architecture):
         label = '全连接'
     else:
         label = '结构化网络'
-    if '-resvalue-' in kind:
+    if '-distvalue-' in kind:
+        label += ' · 51分箱分布价值'
+    elif '-resvalue-' in kind:
         label += ' · 残差独立价值'
     elif '-value-' in kind:
         label += ' · 独立价值'
