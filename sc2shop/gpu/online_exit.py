@@ -54,7 +54,11 @@ class ExitReplay:
     def __init__(self, env, capacity=32768):
         import torch
         self.capacity = int(capacity)
-        self.obs = env.allocate_observation((self.capacity,))
+        # Allocate flat (capacity, width) buffers matching env.observation dtypes (never multiply by env.batch).
+        self.obs = tuple(
+            torch.empty((self.capacity, x.shape[-1]), device=x.device, dtype=x.dtype)
+            for x in env.observation
+        )
         self.targets = torch.empty((self.capacity, 65), device=env.state.device, dtype=torch.float32)
         self.cursor = 0
         self.size = 0

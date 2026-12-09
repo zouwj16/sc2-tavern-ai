@@ -7,14 +7,13 @@ from sc2shop.gpu.online_exit import ExitReplay, improved_policy_from_search
 
 class _DummyEnv:
     def __init__(self):
-        self.state = torch.zeros(4, 16, dtype=torch.uint8)
-
-    def allocate_observation(self, prefix=()):
-        return (
-            torch.zeros(*prefix, 8, dtype=torch.float32),
-            torch.zeros(*prefix, 4, dtype=torch.int32),
-            torch.zeros(*prefix, 4, dtype=torch.int32),
-            torch.ones(*prefix, 65, dtype=torch.bool),
+        self.batch = 4
+        self.state = torch.zeros(self.batch, 16, dtype=torch.uint8)
+        self.observation = (
+            torch.zeros(self.batch, 8, dtype=torch.float16),
+            torch.zeros(self.batch, 4, dtype=torch.int32),
+            torch.zeros(self.batch, 4, dtype=torch.int32),
+            torch.ones(self.batch, 65, dtype=torch.bool),
         )
 
 
