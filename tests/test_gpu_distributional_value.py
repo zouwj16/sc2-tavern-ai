@@ -57,29 +57,33 @@ class DistributionalValueJaxTest(unittest.TestCase):
         np.testing.assert_allclose(float(j_loss), float(pt_loss), rtol=2e-2, atol=2e-2)
 
         # Value-only warmup must freeze all non-critic params and critic.bins, while reducing loss.
+        if torch.cuda.is_available():
+            model = model.cuda()
         learner = Learner(model, lr=1e-4, microbatch=4)
-        before_params = {k: np.array(v, copy=True) for k, v in learner.params.items()}
-        actions = jnp.zeros(batch, dtype=jnp.int32)
-        old_lp = jnp.zeros(batch, dtype=jnp.float32)
-        adv = jnp.ones(batch, dtype=jnp.float32)
-        j_returns = jnp.asarray(returns.numpy())
-        data = (*j_inputs, actions, old_lp, adv, j_returns)
-        indices = jnp.arange(batch, dtype=jnp.int32)[None, :]
+        before_params = {k: np.array(jax.device_get(v), copy=True) for k, v in learner.params.items()}
+        device = learner.hyper.device
+        j_dev_inputs = tuple(jax.device_put(x, device) for x in j_inputs)
+        actions = jax.device_put(jnp.zeros(batch, dtype=jnp.int32), device)
+        old_lp = jax.device_put(jnp.zeros(batch, dtype=jnp.float32), device)
+        adv = jax.device_put(jnp.ones(batch, dtype=jnp.float32), device)
+        j_returns = jax.device_put(jnp.asarray(returns.numpy()), device)
+        data = (*j_dev_inputs, actions, old_lp, adv, j_returns)
+        indices = jax.device_put(jnp.arange(batch, dtype=jnp.int32)[None, :], device)
         loss0 = float(learner.learn(data, indices, value_only=True))
         for _ in range(15):
             loss_n = float(learner.learn(data, indices, value_only=True))
         self.assertLess(loss_n, loss0)
         for k, v in learner.params.items():
             if not k.startswith('critic.') or k == 'critic.bins':
-                np.testing.assert_array_equal(np.asarray(v), before_params[k], err_msg=f'{k} mutated during value_only')
-        self.assertTrue(any(not np.array_equal(np.asarray(learner.params[k]), before_params[k])
+                np.testing.assert_array_equal(np.asarray(jax.device_get(v)), before_params[k], err_msg=f'{k} mutated during value_only')
+        self.assertTrue(any(not np.array_equal(np.asarray(jax.device_get(learner.params[k])), before_params[k])
                             for k in learner.params if k.startswith('critic.net.')))
 
         # Full PPO step updates both policy and critic.net.*, still keeps critic.bins bit-exact.
-        before_ppo = {k: np.array(v, copy=True) for k, v in learner.params.items()}
+        before_ppo = {k: np.array(jax.device_get(v), copy=True) for k, v in learner.params.items()}
         learner.learn(data, indices, value_only=False)
-        np.testing.assert_array_equal(np.asarray(learner.params['critic.bins']), before_ppo['critic.bins'])
-        self.assertTrue(any(not np.array_equal(np.asarray(learner.params[k]), before_ppo[k])
+        np.testing.assert_array_equal(np.asarray(jax.device_get(learner.params['critic.bins'])), before_ppo['critic.bins'])
+        self.assertTrue(any(not np.array_equal(np.asarray(jax.device_get(learner.params[k])), before_ppo[k])
                             for k in learner.params if not k.startswith('critic.')))
 
 
