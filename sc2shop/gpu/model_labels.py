@@ -38,6 +38,11 @@ def model_label(architecture):
 def rl_label(architecture, profile, epochs=1):
     """Stable PPO title: keep distinguishing settings, with architecture in metadata."""
     parts = []
+    kind = (architecture or {}).get('kind', '')
+    if '-distvalue-' in kind:
+        parts.append('51分箱分布价值')
+    elif '-resvalue-' in kind:
+        parts.append('残差独立价值')
     if epochs != 1:
         parts.append(f'{epochs}epoch')
     entropy = profile.get('entropy', 0)
