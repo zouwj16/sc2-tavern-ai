@@ -22,8 +22,9 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 FORWARDED = ('root', 'name', 'lane', 'hours', 'gpus', 'cpus', 'storage_root', 'initialization', 'continuation', 'profile',
-             'wait_seconds', 'max_restarts', 'student', 'lr', 'lr_final', 'race_guidance_hours', 'race_guidance_multiplier')
-FLAGS = ('dry_run', 'prepare_only', 'json', 'allow_reserved_gpus', 'base_only', 'balanced_reward', 'distributional_value')
+             'wait_seconds', 'max_restarts', 'student', 'lr', 'lr_final', 'race_guidance_hours', 'race_guidance_multiplier',
+             'exit_interval', 'exit_lr_scale', 'exit_beta')
+FLAGS = ('dry_run', 'prepare_only', 'json', 'allow_reserved_gpus', 'base_only', 'balanced_reward', 'distributional_value', 'online_exit')
 
 
 def parser():
@@ -42,6 +43,10 @@ def parser():
         if kind == 'train':
             c.add_argument('--balanced-reward',action='store_true',help='use initialization router coefficients for card-race rewards, persistent reference KL and critic warmup')
             c.add_argument('--distributional-value',action='store_true',help='replace scalar critic with a 51-bin symlog distributional value head and enable Monte Carlo critic warmup')
+            c.add_argument('--online-exit',action='store_true',help='enable GPU-resident batched stochastic PUCT online Expert Iteration alongside PPO')
+            c.add_argument('--exit-interval',type=int,help='run one GPU PUCT search batch every N PPO updates (default 1)')
+            c.add_argument('--exit-lr-scale',type=float,help='scale factor on current PPO learning rate for ExIt KL updates (default 0.25)')
+            c.add_argument('--exit-beta',type=float,help='temperature multiplier on visit-shrunk PUCT Q advantages (default 4.0)')
             c.add_argument('--lr', type=float, help='override initial PPO learning rate (when --lr-final is omitted, holds constant)')
             c.add_argument('--lr-final', type=float, help='override final PPO learning rate for linear decay over --hours')
             c.add_argument('--race-guidance-hours', type=float, help='multiply non-lane card race rewards for the first N training hours, then restore to 1.0')

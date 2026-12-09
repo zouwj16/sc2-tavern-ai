@@ -134,7 +134,10 @@ class Trainer:
                 profile.append(events)
         with operation('env.observe.bootstrap',self.horizon):observation=self.env.observe()
         with operation('policy.bootstrap',self.horizon), torch.autocast('cuda', dtype=torch.bfloat16):
-            _, bootstrap = self.forward(*observation)
+            bootstrap_logits, bootstrap = self.forward(*observation)
+        self.bootstrap_obs = observation
+        self.bootstrap_logits = bootstrap_logits
+        self.bootstrap_value = bootstrap
         with operation('rollout.advantages',self.horizon):
             return advantages(self.rewards, self.dones, self.values, bootstrap, self.gamma, self.lam)
 

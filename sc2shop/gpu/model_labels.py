@@ -35,7 +35,7 @@ def model_label(architecture):
     return label
 
 
-def rl_label(architecture, profile, epochs=1):
+def rl_label(architecture, profile, epochs=1, online_exit=None):
     """Stable PPO title: keep distinguishing settings, with architecture in metadata."""
     parts = []
     kind = (architecture or {}).get('kind', '')
@@ -43,6 +43,8 @@ def rl_label(architecture, profile, epochs=1):
         parts.append('51分箱分布价值')
     elif '-resvalue-' in kind:
         parts.append('残差独立价值')
+    if online_exit:
+        parts.append(f"在线PUCT-ExIt({online_exit.get('parallel', 4)}x{online_exit.get('simulations', 32)})")
     if epochs != 1:
         parts.append(f'{epochs}epoch')
     entropy = profile.get('entropy', 0)

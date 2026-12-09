@@ -77,7 +77,7 @@ def run(runtime,config):
     from .hero_scope import balanced_heroes
     from sc2shop.rl.evaluation_scope import initialize as initialize_scope
     root=Path(config['root']);folder=root/config['storage_root']/config['run_name']
-    detail=rl_label(config.get('architecture',{}),config['environment'],config['epochs'])
+    detail=rl_label(config.get('architecture',{}),config['environment'],config['epochs'],config.get('online_exit'))
     run_budget=({'env_steps':budget.total*config['batch']*config['rollout']} if budget else {'hours':config['hours']})
     display={'purpose':'强化学习','detail':detail}
     if folder.name.startswith('hero-') and config['environment'].get('hero'):
@@ -190,6 +190,10 @@ def run(runtime,config):
     if not resumed:save(folder/'initial.pt',policy_checkpoint())
     from .resident_evaluation import ResidentEvaluator
     kinds=action_kinds()
+    online_exit=None
+    if config.get('online_exit'):
+        from .online_exit import OnlineExit
+        online_exit=OnlineExit(env,lambda obs:trainer.policy(*obs),root/'cache'/folder.name/'kernels',config['online_exit'])
     last_log=last_save=last_eval=offset;first=True
     try:
         status('evaluating')
@@ -235,6 +239,10 @@ def run(runtime,config):
                 advantage,returns=trainer.collect();torch.cuda.synchronize();recorder.confirm('collect')
             with recorder.operation('rollout.capture'):recorder.record_rollout(trainer.actions)
             sampled=time.perf_counter()
+            exit_metrics={}
+            if online_exit is not None and not warming and (trainer.updates+1)%online_exit.interval==0:
+                with recorder.operation('exit.search'):
+                    exit_metrics.update(online_exit.search_and_store(trainer))
             before={}
             if warming:
                 variance=returns.var(unbiased=False).clamp_min(1e-8)
@@ -256,6 +264,9 @@ def run(runtime,config):
                     cuda_free=torch.cuda.mem_get_info()[0],jax=learner.hyper.device.memory_stats()))
             with recorder.operation('learn'):
                 loss=trainer.learn(advantage,returns,value_only=warming);torch.cuda.synchronize();recorder.confirm('learn')
+            if online_exit is not None and not warming:
+                with recorder.operation('exit.update'):
+                    exit_metrics.update(online_exit.update(trainer,current_lr))
             finished=time.perf_counter()
             now=elapsed();count=config['batch']*config['rollout']
             if budget or first or now-last_log>=profile['log_seconds']:
@@ -277,7 +288,7 @@ def run(runtime,config):
                     clip_epsilon=profile['clip'],value_coefficient=1. if warming else trainer.value_coef,
                     samples_per_second=count/(finished-start),sampling_samples_per_second=count/(sampled-start),
                     optimizer_samples_per_second=diagnostics['optimizer_samples']/(finished-sampled),
-                    sampling_seconds=sampled-start,learning_seconds=finished-sampled,**before,**diagnostics)
+                    sampling_seconds=sampled-start,learning_seconds=finished-sampled,**before,**diagnostics,**exit_metrics)
                 if env.scenario_reset is not None:
                     row['scenario_reset']=env.scenario_reset.report()
                     atomic_json(folder/'scenario_reset_status.json',row['scenario_reset'])

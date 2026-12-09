@@ -148,6 +148,21 @@ def prepare_train(runtime, request, plan):
             raise ValueError('--distributional-value requires weights-only --initialization, not --continuation')
         profile['gpu']['value_warmup']=True
         profile['gpu']['monte_carlo_warmup']=True
+    if request.get('online_exit'):
+        spec = dict(batch=512, parallel=4, simulations=32, depth=4, chance=2, topk=5,
+                    prior_floor=0.01, exploration=0.5, transition_block=1, confidence=0.90,
+                    beta=4.0, visit_shrinkage=4.0, advantage_clip=2.0, interval=1,
+                    updates=4, minibatch=2048, min_buffer=4096, lr_scale=0.25, target_kl=0.02,
+                    capacity=32768)
+        if request.get('exit_interval') is not None:
+            spec['interval'] = int(request['exit_interval'])
+        if request.get('exit_lr_scale') is not None:
+            spec['lr_scale'] = float(request['exit_lr_scale'])
+        if request.get('exit_beta') is not None:
+            spec['beta'] = float(request['exit_beta'])
+        if spec['interval'] < 1 or not (0 < spec['lr_scale'] <= 2.0) or not (0 < spec['beta'] <= 20.0):
+            raise ValueError('Invalid online ExIt hyperparameters')
+        profile['gpu']['online_exit'] = spec
     environment = training_profile(profile)
     from sc2shop.rl.evaluation_sampling import default_budget
     episodes = default_budget(environment)

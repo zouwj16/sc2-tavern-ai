@@ -91,8 +91,9 @@ def make_request(options, defaults):
         hours = defaults['hours'] if hours is None else hours
         request.update(profile=profile, initialization=options.get('initialization') or options['continuation'],
                        continuation=bool(options.get('continuation')),balanced_reward=options.get('balanced_reward',False),
-                       distributional_value=options.get('distributional_value',False))
-        for key in ('lr', 'lr_final', 'race_guidance_hours', 'race_guidance_multiplier'):
+                       distributional_value=options.get('distributional_value',False),
+                       online_exit=options.get('online_exit',False))
+        for key in ('lr', 'lr_final', 'race_guidance_hours', 'race_guidance_multiplier', 'exit_interval', 'exit_lr_scale', 'exit_beta'):
             if options.get(key) is not None: request[key] = options[key]
     else:
         hours = read(ROOT/options['distill_config']).get('hours', defaults['hours']) if hours is None else hours

@@ -243,6 +243,38 @@ class Learner:
         self.update=jax.jit(update)
         self.value_update=jax.jit(partial(update,value_only=True))
 
+        def exit_step(params, m, v, step, data, indices, exit_lr, max_grad_norm, exit_target_kl):
+            features, templates, units, mask, target_probs = data
+            def body(carry, index):
+                params, m, v, step = carry
+                def exit_loss(parameters):
+                    frozen = {k: jax.lax.stop_gradient(val) if k.startswith('critic.') else val for k, val in parameters.items()}
+                    logits, _ = forward(frozen, features[index], templates[index], units[index], mask[index], gradient_buckets, detach_critic)
+                    lp = jax.nn.log_softmax(logits)
+                    target = target_probs[index]
+                    target_log = jnp.where(target > 0, jnp.log(jnp.maximum(target, 1e-30)), 0.)
+                    kl = (target * (target_log - lp)).sum(-1).mean()
+                    return kl, jax.lax.stop_gradient(lp)
+                (kl, old_lp), gradient = jax.value_and_grad(exit_loss, has_aux=True)(params)
+                norm = jnp.sqrt(sum(jnp.square(x).sum() for x in jax.tree.leaves(gradient)))
+                factor = jnp.minimum(1., max_grad_norm / (norm + 1e-6))
+                gradient = jax.tree.map(lambda g: g * factor, gradient)
+                next_step = step + 1
+                bc1 = 1. - .9 ** next_step
+                bc2 = 1. - .999 ** next_step
+                next_m = {k: m[k] if k.startswith('critic.') else .9 * m[k] + .1 * gradient[k] for k in params}
+                next_v = {k: v[k] if k.startswith('critic.') else .999 * v[k] + .001 * gradient[k] * gradient[k] for k in params}
+                next_params = {k: params[k] if k.startswith('critic.') else params[k] - (exit_lr / bc1) * next_m[k] / (jnp.sqrt(next_v[k] / bc2) + 1e-5) for k in params}
+                new_logits, _ = forward(next_params, features[index], templates[index], units[index], mask[index], gradient_buckets, detach_critic)
+                new_lp = jax.nn.log_softmax(new_logits)
+                step_kl = (jnp.exp(old_lp) * (old_lp - new_lp)).sum(-1).mean()
+                accepted = step_kl <= exit_target_kl
+                next_state = jax.lax.cond(accepted, lambda _: (next_params, next_m, next_v, next_step), lambda _: carry, None)
+                return next_state, (kl, step_kl, norm, accepted)
+            state, results = jax.lax.scan(body, (params, m, v, step), indices)
+            return state, results
+        self.exit_update = jax.jit(exit_step)
+
     def set_hyper(self, **values):
         """Overwrite named scalars of ``hyper`` without recompiling the update."""
         size=self.hyper.shape[0]
@@ -274,6 +306,19 @@ class Learner:
             attempted_batches=attempted.sum(),kl_stopped=jnp.any(attempted & ~accepted),
             stop_kl=statistics[jnp.maximum(attempted.sum()-1,0),3],target_kl=self.target_kl)
         return losses[jnp.maximum(count-1,0)]
+
+    def exit_learn(self, data, indices, *, lr, target_kl=.02):
+        (self.params, self.m, self.v, self.step), (kls, step_kls, norms, accepted) = self.exit_update(
+            self.params, self.m, self.v, self.step, data, indices,
+            jnp.asarray(lr, dtype=jnp.float32), self.hyper[4], jnp.asarray(target_kl, dtype=jnp.float32))
+        count = accepted.sum()
+        denom = jnp.maximum(count, 1)
+        return dict(
+            exit_kl=jnp.where(accepted, kls, 0.).sum() / denom,
+            exit_policy_kl=jnp.where(accepted, step_kls, 0.).sum() / denom,
+            exit_grad_norm=jnp.where(accepted, norms, 0.).sum() / denom,
+            exit_accepted_batches=count,
+        )
 
     def copy_to_policy(self, model):
         import torch
