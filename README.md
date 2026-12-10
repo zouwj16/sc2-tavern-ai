@@ -2,7 +2,7 @@
 
 [English](README.en.md) · [中文技术报告](docs/TECHNICAL_REPORT.zh.md) · [Technical Report (EN)](docs/TECHNICAL_REPORT.md)
 
-星际争霸 II 街机地图《星际酒馆》（SC2 Tavern）商店阶段的强化学习 AI：
+星际争霸 II 游戏大厅地图《星际酒馆时代服》（SC2 Tavern）商店阶段的强化学习 AI：
 全显存 **CUDA 规则环境**、**JAX PPO**、双维度多教师在线蒸馏、GPU 批量随机 PUCT（MCTS），以及将训练好的网络量化并导出进地图的 **Galaxy 脚本工具**。地图内的电脑玩家完全离线本地运行，不需要联网、外部进程或 API 调用。
 
 ![训练与部署流水线](docs/assets/pipeline.png)
@@ -85,7 +85,7 @@ python scripts/start.py distill --local --hours 1
 - **包含**：全部训练、蒸馏、评估、GPU MCTS 与地图导出代码，从地图 1.3.5.16 导出的静态规则表（`sc2shop/native/data`），以及 `models/` 中的五个权重文件（1 学生 + 4 种族教师）。
 - **不包含**：地图文件及解包脚本/XML、暴雪官方游戏文件与美术素材、离线数据集蒸馏、单英雄专项模型。需要原始规则包的工具（重建规则、集成测试、地图导出）需使用用户自己的地图与游戏副本本地生成，详见 [docs/RULE_DATA.md](docs/RULE_DATA.md)。
 
-本项目与暴雪娱乐及《星际酒馆》地图作者无关，详见 [NOTICE.md](NOTICE.md)。
+本项目与暴雪娱乐及《星际酒馆时代服》地图作者无关，详见 [NOTICE.md](NOTICE.md)。
 
 ## 许可证
 

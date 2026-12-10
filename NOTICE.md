@@ -1,7 +1,7 @@
 # Notice
 
 This project is an independent, unofficial tool. It is not affiliated with or
-endorsed by Blizzard Entertainment or the authors of the SC2 Tavern (星际酒馆)
+endorsed by Blizzard Entertainment or the authors of the SC2 Tavern (星际酒馆时代服)
 arcade map.
 
 StarCraft II is a trademark of Blizzard Entertainment, Inc. The SC2 Tavern map,
