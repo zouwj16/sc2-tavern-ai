@@ -70,7 +70,7 @@ svg.wires { position:absolute; left:0; top:0; }
     <p data-zh="奖励 = 第 1–16 回合阵容战力代理（含第 7–9 回合下限约束，不模拟战斗）。" data-en="Reward = round 1–16 board power proxy (with round 7–9 floors; no combat simulation)."></p>
   </div>
   <div class="box" style="left:70px;top:522px;width:440px;height:96px">
-    <h4 style="font-size:18px" data-zh="Python 参考规则引擎 (sc2shop/native)" data-en="Python reference engine (sc2shop/native)"></h4>
+    <h4 style="font-size:18px" data-zh="Python 参考规则引擎" data-en="Python reference engine"></h4>
     <p data-zh="逐卡、逐英雄、逐局与 CUDA 内核对拍" data-en="Card-, hero- and episode-level parity checks"></p>
   </div>
 
@@ -85,7 +85,7 @@ svg.wires { position:absolute; left:0; top:0; }
   </div>
   <div class="box" style="left:610px;top:514px;width:420px;height:104px;background:#fff8dc">
     <h4 data-zh="统一学生模型" data-en="Unified student policy"></h4>
-    <p data-zh="512,940 参数 · 单网络覆盖全部 63 名英雄，支持批量 GPU 随机 PUCT 搜索。" data-en="512,940 params · covers all 63 heroes; pairs with batched GPU stochastic PUCT search."></p>
+    <p data-zh="512,940 参数 · 单网络覆盖全部 63 名英雄，支持批量 GPU MCTS 搜索。" data-en="512,940 params · covers all 63 heroes; pairs with batched GPU MCTS search."></p>
   </div>
 
   <div class="box" style="left:1130px;top:142px;width:400px;height:158px">
@@ -111,7 +111,7 @@ svg.wires { position:absolute; left:0; top:0; }
       <path d="M1330 304 V324"/><path d="M1330 466 V486"/>
     </g>
   </svg>
-  <div class="note" style="left:56px;top:672px;font-weight:700;color:var(--ink)" data-zh="单张 RTX 5090 实测（Wave-2 加速）：端到端 PPO 约 404k 环境步/秒（含学习器），纯采样约 1.24M 步/秒，2 小时完成 27 亿步" data-en="Single RTX 5090 (Wave-2): ~404k env steps/s end-to-end (learner included), ~1.24M steps/s rollout, 2.7B steps in 2 hours"></div>
+  <div class="note" style="left:56px;top:672px;font-weight:700;color:var(--ink)" data-zh="单张 RTX 5090 实测：端到端 PPO 约 404k 环境步/秒（含学习器），纯采样约 1.24M 步/秒，2 小时完成 27 亿步" data-en="Single RTX 5090 measured: ~404k env steps/s end-to-end (learner included), ~1.24M steps/s rollout, 2.7B steps in 2 hours"></div>
 </section>
 
 <!-- 2. architecture -->
@@ -207,11 +207,11 @@ svg.wires { position:absolute; left:0; top:0; }
 
     <div class="bar-row">
       <div class="bar-head">
-        <span class="lbl" data-zh="① 原 Python CPU 环境 + PyTorch（512 环境）" data-en="① Legacy Python CPU Env + PyTorch (512 envs)"></span>
+        <span class="lbl" data-zh="① Python CPU 环境 + PyTorch（512 环境）" data-en="① Python CPU Env + PyTorch (512 envs)"></span>
         <span><span class="val">3,848</span><span class="mul">1.0×</span></span>
       </div>
       <div class="bar-track"><div class="bar-fill" style="width:1.4%;background:#ff8fb1"></div></div>
-      <div class="bar-sub" data-zh="历史 Z 老师基线（100 次更新实测）；CPU 采样与序列化占 60.2%" data-en="Historical Z baseline (100 updates); CPU env &amp; packing took 60.2%"></div>
+      <div class="bar-sub" data-zh="CPU 采样与批次打包占总耗时 60.2%" data-en="CPU env stepping &amp; batch packing took 60.2% of wall-clock time"></div>
     </div>
 
     <div class="bar-row">
@@ -225,7 +225,7 @@ svg.wires { position:absolute; left:0; top:0; }
 
     <div class="bar-row">
       <div class="bar-head">
-        <span class="lbl" data-zh="③ 融合注意力 + 流式微批梯度 + 零开销跳过" data-en="③ Fused Attention + Streaming Microbatch Grad"></span>
+        <span class="lbl" data-zh="③ 融合注意力 + 流式微批梯度累加" data-en="③ Fused Attention + Streaming Microbatch Gradients"></span>
         <span><span class="val">278,296</span><span class="mul">72.3×</span></span>
       </div>
       <div class="bar-track"><div class="bar-fill" style="width:68.9%;background:#8468ff"></div></div>
@@ -234,7 +234,7 @@ svg.wires { position:absolute; left:0; top:0; }
 
     <div class="bar-row" style="margin-bottom:14px">
       <div class="bar-head">
-        <span class="lbl" data-zh="④ Wave-2：BF16 残差流 + Recompute-P 注意力 + XLA 调优" data-en="④ Wave-2: BF16 Residual Stream + Recompute-P + XLA Autotune"></span>
+        <span class="lbl" data-zh="④ 完整优化：BF16 残差流 + 重算 P 注意力 + XLA 调优" data-en="④ Full Optimization: BF16 Residual Stream + Recompute-P + XLA Autotune"></span>
         <span><span class="val" style="color:var(--purple)">403,949</span><span class="mul" style="background:var(--yellow);padding:1px 8px;border-radius:6px;border:2px solid var(--ink);color:var(--ink)">105.0×</span></span>
       </div>
       <div class="bar-track"><div class="bar-fill" style="width:100%;background:var(--purple)"></div></div>
@@ -272,7 +272,7 @@ svg.wires { position:absolute; left:0; top:0; }
     <div><b>32,768</b><span data-zh="单卡并行对局数" data-en="parallel worlds / GPU"></span></div>
     <div><b>1.24M / s</b><span data-zh="纯采样吞吐（含策略前向）" data-en="rollout steps/s (incl. policy)"></span></div>
     <div><b>404k / s</b><span data-zh="端到端 PPO 吞吐（含学习器）" data-en="end-to-end PPO steps/s"></span></div>
-    <div><b>105×</b><span data-zh="相对旧 Python CPU 端到端提速" data-en="speedup vs legacy Python CPU"></span></div>
+    <div><b>105×</b><span data-zh="相对 Python CPU 端到端提速" data-en="speedup vs Python CPU"></span></div>
   </div>
 </section>
 
@@ -317,7 +317,7 @@ svg.wires { position:absolute; left:0; top:0; }
   </div>
 
   <div class="stats">
-    <div><b>4 + 12</b><span data-zh="种族教师 + 私有专项池" data-en="race teachers + specialist roster"></span></div>
+    <div><b>4 + 12</b><span data-zh="种族教师 + 单英雄专项教师" data-en="race teachers + hero specialists"></span></div>
     <div><b>30.8 / 30.8 / 30.8 / 7.5%</b><span data-zh="T / P / Z / N 路由目标份额" data-en="T / P / Z / N target router shares"></span></div>
     <div><b>99.05%</b><span data-zh="4 层全英雄蒸馏保留率" data-en="4L all-hero retention (1h)"></span></div>
     <div><b>97.45%</b><span data-zh="4 层八专项蒸馏保留率" data-en="4L 8-specialist retention (1h)"></span></div>
@@ -327,7 +327,7 @@ svg.wires { position:absolute; left:0; top:0; }
 <!-- 6. mcts_tradeoff -->
 <section class="fig" id="mcts_tradeoff" style="width:1600px;height:760px">
   <div class="title" data-zh="GPU 批量 MCTS：质量与延迟实测" data-en="GPU batched MCTS: quality vs latency"></div>
-  <div class="note" style="left:56px;top:84px;font-size:16.5px" data-zh="固定 Z 策略，6,144 局配对评测（48 英雄 × 128 局，永久评分，净 J 含低战力惩罚），误差线为 95% 配对 bootstrap 区间" data-en="Fixed Z policy, 6,144 paired games (48 heroes × 128, permanent scoring, net J), error bars show 95% paired bootstrap CI"></div>
+  <div class="note" style="left:56px;top:84px;font-size:16.5px" data-zh="固定策略，6,144 局配对评测（48 英雄 × 128 局，永久评分，净 J 含低战力惩罚），误差线为 95% 配对 bootstrap 区间" data-en="Fixed policy, 6,144 paired games (48 heroes × 128, permanent scoring, net J), error bars show 95% paired bootstrap CI"></div>
 
   <div class="box" style="left:56px;top:130px;width:1010px;height:500px;padding:18px 20px">
     <svg id="mcts-chart" width="965" height="456"></svg>

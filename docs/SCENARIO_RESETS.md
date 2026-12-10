@@ -87,7 +87,7 @@ positive sacrifice health separately. Save initial state, action history and fir
 queen state for a bounded set of successes. Repeated probes from a held-out bank
 are not the same as that many independent source episodes.
 
-The 2026-11-09 pilot uses 85% ordinary / 15% scene reset, the two-hour PPO settings,
+The reference pilot uses 85% ordinary / 15% scene reset, the two-hour PPO settings,
 all supported heroes and `reference_kl_coef=0`. It does not replace the registered
 teacher automatically. Final strength is measured using ordinary full-game
 evaluation; conditional fusion frequency alone is not evidence of natural mastery.

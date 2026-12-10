@@ -8,7 +8,7 @@ A reinforcement-learning AI for the shop phase of **SC2 Tavern** (星际酒馆),
 
 - **CUDA rule environment**: 31 CUDA C++ files (2,832 LOC) implement the full shop economy, 178 card templates, 40 upgrades, 63 enabled heroes (64 IDs), and dynamic menus across **32,768 parallel worlds in VRAM**. Paired with a zero-copy DLPack JAX PPO learner, a single RTX 5090 achieves **404k env steps/s end-to-end** (learner included) and **1.24M steps/s** during rollout—over **100× faster** than our earlier Python CPU pipeline. A hand-written Python engine (`sc2shop/native`) serves as the parity oracle.
 - **Training & online distillation**: JAX PPO (BF16 residual stream, recompute-P fused 32-token attention, streaming microbatch gradients); four race teachers (`T / P / Z / N`) and optional single-hero specialists are merged online via a calibrated value router into a single student.
-- **Batched GPU search**: VRAM-resident stochastic PUCT (MCTS) operating on copied worlds without mutating real games; +2.2%–+3.2% verified net-objective gain across 6,144 paired games.
+- **Batched GPU search**: VRAM-resident stochastic MCTS operating on copied worlds without mutating real games; +2.2%–+3.2% verified net-objective gain across 6,144 paired games.
 - **In-game Galaxy deployment**: The student is quantized to Q12 fixed point, its forward pass is generated as native StarCraft II Galaxy script, and weights live in an independent data Mod; one network serves difficulty levels 1–5.
 - **Released weights**: Deployed student (512,940 params) and four race teachers (711,180 params each); see the [model card](docs/MODEL_CARD.md).
 

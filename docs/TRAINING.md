@@ -93,7 +93,7 @@ without starting anything. `--gpus 0,1` and `--cpus` pin resources; by default t
 launcher picks idle ones and holds a lease on them until the job exits.
 
 On one RTX 5090, `ppo.json` (711k 3-layer teacher, 32,768 envs) runs at about
-404k environment steps/s end-to-end including the Wave-2 JAX learner (~1.24M steps/s
+404k environment steps/s end-to-end including the JAX learner (~1.24M steps/s
 during rollout).
 
 ### Training from scratch

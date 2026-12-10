@@ -6,7 +6,7 @@
 
 Recent reinforcement learning systems for deck-building and auto-battler games (such as *Slay the Spire* and *Hearthstone Battlegrounds*) almost universally implement their game simulators on CPU clusters, operating under the assumption that branch-heavy card rules, nested triggers, and dynamic menus are poorly suited for GPUs. In this report, we present **SC2 Tavern AI**, an open-source training, distillation, search, and deployment stack for the shop phase of the *StarCraft II* arcade auto-battler *SC2 Tavern* (星际酒馆)—covering **178 card templates, 63 enabled heroes (64 IDs), 40 upgrades, 13 expansion packs, and 3,608 unit catalog entries**.
 
-We demonstrate that complex card-game rules can be compiled directly into compact CUDA C++ kernels (**31 files, 2,832 lines of code**) running 32,768 worlds in parallel inside GPU memory. Paired with a zero-copy DLPack JAX PPO learner, a single RTX 5090 reaches **403,949 environment steps/s end-to-end** (learner included) and **1.24M steps/s** during rollout—over **100× faster** than our earlier Python CPU pipeline (3,848 steps/s), completing 2.7 billion environment steps in two hours. On top of this engine, we detail our proxy reward formulation (and why a learned combat outcome predictor is the more principled alternative), our **two-axis multi-teacher decomposition** (theoretically lossless hero specialists vs. pragmatic anti-collapse race teachers), **online sparse-routed GPU distillation** (including 24-run architecture and loss ablations), **GPU-resident batched stochastic PUCT (MCTS)** evaluated over 6,144 paired games, and **Q12 fixed-point Galaxy script deployment** that runs completely offline inside StarCraft II.
+We demonstrate that complex card-game rules can be compiled directly into compact CUDA C++ kernels (**31 files, 2,832 lines of code**) running 32,768 worlds in parallel inside GPU memory. Paired with a zero-copy DLPack JAX PPO learner, a single RTX 5090 reaches **403,949 environment steps/s end-to-end** (learner included) and **1.24M steps/s** during rollout—over **100× faster** than our earlier Python CPU pipeline (3,848 steps/s), completing 2.7 billion environment steps in two hours. On top of this engine, we detail our proxy reward formulation (and why a learned combat outcome predictor is the more principled alternative), our **two-axis multi-teacher decomposition** (theoretically lossless hero specialists vs. pragmatic anti-collapse race teachers), **online sparse-routed GPU distillation** (including 24-run architecture and loss ablations), **GPU-resident batched stochastic MCTS** evaluated over 6,144 paired games, and **Q12 fixed-point Galaxy script deployment** that runs completely offline inside StarCraft II.
 
 ---
 
@@ -49,7 +49,7 @@ The released **deployed student** uses 2 Transformer layers (`FFN=128`, **512,94
 
 ![CUDA rule environment throughput](assets/cuda_throughput.en.png)
 
-Most card and auto-battler RL projects run environments on CPU worker pools and stream observations to GPU learners. In our historical Python CPU baseline (512 environments, PyTorch learner, 100 updates measured), environment stepping, Python object serialization, and batch packing consumed **60.21%** of total wall-clock time, capping end-to-end throughput at **3,848 environment steps/s**. Even an idealized zero-cost CPU environment would hit an Amdahl ceiling of 2.51× without also eliminating host-device transfers and sequence packing.
+Most card and auto-battler RL projects run environments on CPU worker pools and stream observations to GPU learners. In our earlier Python CPU baseline (512 environments, PyTorch learner), environment stepping, Python object serialization, and batch packing consumed **60.21%** of total wall-clock time, capping end-to-end throughput at **3,848 environment steps/s**. Even an idealized zero-cost CPU environment would hit an Amdahl ceiling of 2.51× without also eliminating host-device transfers and sequence packing.
 
 ### 2.1 Why Complex Rules Fit CUDA
 
@@ -57,7 +57,7 @@ Card games look branchy on the surface, but auto-battler RL runs tens of thousan
 
 1. **World-level parallelism ("serial within a game, parallel across worlds")**: We never try to parallelize the 7 board slots inside a single trigger event—card triggers depend on ascending slot order and nested callbacks can mutate downstream slots. Instead, each world executes deterministically using an **explicit depth-first event stack** while **32,768 worlds execute in parallel** across GPU SMs.
 2. **Compact device state & Philox RNG**: Every world lives in a flat device buffer (`~36 KB/world`) with compiled static rule tables (`tables.py`). We replaced 2,500-byte Mersenne Twister states with 64-byte counter-based **Philox RNG** streams (separate namespaces for gameplay, policy sampling, and MCTS). Card pools store per-template counts rather than shuffled card-instance arrays, drawing via warp prefix sums in ~11 µs across 4,096 worlds.
-3. **Zero-copy DLPack & Wave-2 JAX optimizations**: CUDA kernels write observations, action masks, and rewards directly into device tensors consumed by JAX via **DLPack** without host round-trips. On the learner side, we eliminated padding-index atomic contention via out-of-range fill gathers, added a BF16 residual stream, custom Triton **recompute-P fused 32-token attention** (`fused_attention.py`), BF16 fused LayerNorm (`fused_norm.py`), chunked rollout prediction (2,048), streaming microbatch gradient accumulation, and XLA autotuning.
+3. **Zero-copy DLPack & JAX kernel optimizations**: CUDA kernels write observations, action masks, and rewards directly into device tensors consumed by JAX via **DLPack** without host round-trips. On the learner side, we eliminated padding-index atomic contention via out-of-range fill gathers, added a BF16 residual stream, custom Triton **recompute-P fused 32-token attention** (`fused_attention.py`), BF16 fused LayerNorm (`fused_norm.py`), chunked rollout prediction (2,048), streaming microbatch gradient accumulation, and XLA autotuning.
 4. **Offline parity instead of hot-path checks**: No runtime assertions, shadow copies, or defensive validation run inside the hot kernels. Correctness is enforced offline by comparing CUDA transitions, menus, scoring, and full episodes against `sc2shop/native` (`tests/test_gpu_*.py`).
 
 ### 2.2 End-to-End Single-GPU Throughput
@@ -69,10 +69,10 @@ All numbers below are measured on a **single NVIDIA RTX 5090** and include full 
 | Legacy Python CPU Env + PyTorch | 512 | 1.64M (GRU) | 3,848 | — | 1.0× |
 | CUDA Env + JAX PPO (Initial baseline, 2h) | 32,768 | 711k (3L) | 200,780 | — | 52.2× |
 | + Fused attention & streaming microbatch (2h) | 32,768 | 711k (3L) | 278,296 | — | 72.3× |
-| **+ Wave-2 (BF16 stream, recompute-P, XLA autotune)** | **32,768** | **711k (3L)** | **403,949** | **1,237,609** | **105.0×** |
-| Wave-2 with larger architecture (4L + FiLM + resvalue) | 32,768 | 1.52M (4L) | 342,745 | 1,254,542 | 89.1× |
+| **+ Full optimization (BF16 stream, recompute-P, XLA autotune)** | **32,768** | **711k (3L)** | **403,949** | **1,237,609** | **105.0×** |
+| Larger architecture (4L + FiLM + residual value head) | 32,768 | 1.52M (4L) | 342,745 | 1,254,542 | 89.1× |
 
-In the 2-hour Wave-2 run (7,197 training seconds), a single RTX 5090 processed **2.70 billion environment steps** (375k steps/s wall-clock average including periodic 4,032-game evaluations and async checkpointing). Removing the CPU bottleneck fundamentally changed our research workflow: hypothesis tests, 24-run architecture ablations, and multi-billion-step RL runs became single-GPU, few-hour iterations.
+In the 2-hour benchmark run (7,197 training seconds), a single RTX 5090 processed **2.70 billion environment steps** (375k steps/s wall-clock average including periodic 4,032-game evaluations and async checkpointing). Removing the CPU bottleneck fundamentally changed our research workflow: hypothesis tests, 24-run architecture ablations, and multi-billion-step RL runs became single-GPU, few-hour iterations.
 
 Notably, the CUDA rule-engine kernels were written by **GPT-6.1-sol** and verified step-by-step against the Python reference implementation. Historically, even when GPU simulation was theoretically faster, the engineering cost of manually porting and debugging thousands of lines of branch-heavy game logic in CUDA kept most complex RL environments on CPU. With modern AI coding capabilities sharply lowering that barrier, refactoring diverse complex RL environments into CUDA becomes a practical lever for unlocking substantially higher RL training efficiency.
 
@@ -167,29 +167,29 @@ When scaling the teacher roster to **4 base teachers + 8 hero specialists**, a k
 
 ---
 
-## 6. GPU-Resident Batched Stochastic PUCT (MCTS)
+## 6. GPU-Resident Batched Stochastic MCTS
 
 ![GPU MCTS quality vs latency tradeoff](assets/mcts_tradeoff.en.png)
 
-Because our entire rule environment lives in CUDA, we also built a **GPU-resident batched stochastic PUCT** engine (`sc2shop/gpu/search.py`, `search.cu`, `search_transition.cu`). Tree nodes, edge statistics, and copied hypothetical world states (~36,288 bytes/world) stay on GPU; real game states are never mutated, and chance nodes sample independent Philox streams (`--chance 2` per expansion, top-5 actions with prior floor 0.01, depth 4 environment actions, `ParallelSearch` aggregating root visits across 4 independent trees).
+Because our entire rule environment lives in CUDA, we also built a **GPU-resident batched stochastic MCTS** engine using PUCT selection (`sc2shop/gpu/search.py`, `search.cu`, `search_transition.cu`). Tree nodes, edge statistics, and copied hypothetical world states (~36,288 bytes/world) stay on GPU; real game states are never mutated, and chance nodes sample independent Philox streams (`--chance 2` per expansion, top-5 actions with prior floor 0.01, depth 4 environment actions, `ParallelSearch` aggregating root visits across 4 independent trees).
 
 ### 6.1 Main Benchmark (6,144 Paired Games)
 
-Evaluated on a fixed Zerg policy (`672k` params, $\lambda=0.99$) across **6,144 paired games** (48 heroes × 128, permanent scoring, net objective **J** including mid-game floor penalties; single-decision latency measured on 48 complex round-14 states):
+Evaluated on a fixed policy model (`672k` params) across **6,144 paired games** (48 heroes × 128, permanent scoring, net objective **J** including mid-game floor penalties; single-decision latency measured on 48 complex round-14 states):
 
 | Method | Net **J** | Gain vs Forward (95% CI) | Single-Decision Med / P95 | 6,144 Games (batch 384) |
 | --- | ---: | ---: | ---: | ---: |
 | Argmax Forward | 144,032 | +0.00% | 0.93 / 0.95 ms | 27.0 s |
 | 1-Step Candidate Search | 144,840 | +0.56% `[+0.12, +1.00]` | 2.81 / 2.88 ms | 74.4 s |
 | **8-Step Policy Rollout** *(non-MCTS)* | **146,843** | **+1.95% `[+1.43, +2.45]`** | **13.17 / 14.11 ms** | **401.0 s** |
-| PUCT 4×16, $c=1.5$ | 145,692 | +1.15% `[+0.76, +1.55]` | 18.84 / 19.49 ms | 292.9 s |
-| **PUCT 4×32, $c=0.5$ (Balanced)** | **147,393** | **+2.33% `[+1.84, +2.84]`** | **36.72 / 38.20 ms** | **576.1 s** |
-| PUCT 4×64, $c=1.5$ | 147,683 | +2.53% `[+2.08, +3.00]` | 72.18 / 75.71 ms | 1,114.5 s |
-| **PUCT 4×64, $c=0.5$ (High-Quality)** | **148,406** | **+3.04% `[+2.54, +3.55]`** | **72.69 / 75.90 ms** | **1,100.0 s** |
-| PUCT 4×128, $c=1.5$ | 148,058 | +2.80% `[+2.32, +3.28]` | 142.73 / 148.67 ms | 2,148.7 s |
-| PUCT 4×256, $c=1.5$ | 148,685 | +3.23% `[+2.74, +3.73]` | 283.09 / 293.21 ms | 4,302.2 s |
+| MCTS 4×16, $c=1.5$ | 145,692 | +1.15% `[+0.76, +1.55]` | 18.84 / 19.49 ms | 292.9 s |
+| **MCTS 4×32, $c=0.5$ (Balanced)** | **147,393** | **+2.33% `[+1.84, +2.84]`** | **36.72 / 38.20 ms** | **576.1 s** |
+| MCTS 4×64, $c=1.5$ | 147,683 | +2.53% `[+2.08, +3.00]` | 72.18 / 75.71 ms | 1,114.5 s |
+| **MCTS 4×64, $c=0.5$ (High-Quality)** | **148,406** | **+3.04% `[+2.54, +3.55]`** | **72.69 / 75.90 ms** | **1,100.0 s** |
+| MCTS 4×128, $c=1.5$ | 148,058 | +2.80% `[+2.32, +3.28]` | 142.73 / 148.67 ms | 2,148.7 s |
+| MCTS 4×256, $c=1.5$ | 148,685 | +3.23% `[+2.74, +3.73]` | 283.09 / 293.21 ms | 4,302.2 s |
 
-An **independent new-seed confirmation** (6,144 fresh games) verified the gains: 8-step rollout **+1.74%** `[+1.22, +2.24]`, PUCT 4×32 $c=1.5$ **+1.73%** `[+1.30, +2.16]`, and PUCT 4×32 $c=0.5$ **+2.23%** `[+1.74, +2.73]`.
+An **independent new-seed confirmation** (6,144 fresh games) verified the gains: 8-step rollout **+1.74%** `[+1.22, +2.24]`, MCTS 4×32 $c=1.5$ **+1.73%** `[+1.30, +2.16]`, and MCTS 4×32 $c=0.5$ **+2.23%** `[+1.74, +2.73]`.
 
 ### 6.2 Practical & Negative Findings
 
